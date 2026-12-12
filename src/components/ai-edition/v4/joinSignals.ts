@@ -11,16 +11,22 @@ import { loadTelemetry, wordsByAsset } from "./useIdleSuggestions";
 
 const WEB_URL = /^(https?|blob|data):/;
 
-/** The signals of every recording on the timeline, by asset id. */
+/**
+ * The signals of every recording on the timeline, by asset id; with `assetIds`, of those
+ * recordings only (on the timeline or not yet).
+ */
 export async function collectJoinSignals(
 	document: AxcutDocument,
+	assetIds?: ReadonlySet<string>,
 ): Promise<Map<string, IdleSignals>> {
 	const words = wordsByAsset(document);
 	const assets = document.assets.filter(
 		(asset) =>
 			asset.kind === "video" &&
 			asset.originalPath &&
-			document.timeline.clips.some((clip) => clip.assetId === asset.id),
+			(assetIds
+				? assetIds.has(asset.id)
+				: document.timeline.clips.some((clip) => clip.assetId === asset.id)),
 	);
 	const entries = await Promise.all(
 		assets.map(async (asset) => {

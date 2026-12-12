@@ -15,8 +15,9 @@
 // after this point is the CLI runner, which lives in its own process.
 
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
+import { brandCardClipIds } from "@/lib/ai-edition/document/brandCardIds";
 import { createId } from "@/lib/ai-edition/document/ids";
-import { placeTake, zoomsOnAsset } from "@/lib/ai-edition/document/takes";
+import { placeTake, type TakeClip, zoomsOnAsset } from "@/lib/ai-edition/document/takes";
 import { normalizeTakeTarget, type TakePlacement } from "@/lib/ai-edition/document/takeTarget";
 import {
 	clipAwaitsProbedDuration,
@@ -24,6 +25,7 @@ import {
 	PLACEHOLDER_DURATION_SEC,
 } from "@/lib/ai-edition/document/timeline";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
+import { isAutoSmoothJoinsEnabled } from "@/lib/ai-edition/smoothJoinsPrefs";
 import {
 	DOCUMENT_SAVES_WAIT_TIMEOUT_MS,
 	saveWithDeadline,
@@ -34,8 +36,11 @@ import {
 	appendAutoZoomSuggestions,
 	collectAutoZoomSuggestionsForLatestDocument,
 } from "@/lib/ai-edition/timeline/apply-auto-zooms";
+import type { IdleSignals } from "@/lib/ai-edition/timeline/idle-stretches";
+import { smoothJoinsAround } from "@/lib/ai-edition/timeline/smooth-joins";
 import type { RecordingSession } from "@/lib/recordingSession";
 import { nativeBridgeClient } from "@/native/client";
+import { collectJoinSignals } from "./v4/joinSignals";
 
 // Fresh recordings used to get cursor-dwell zooms on load (legacy editor
 // `autoZoomEnabled`, default on). The ai-edition import only seeded a clip, so
@@ -420,6 +425,67 @@ async function openTakeTargetProject(target: ReturnType<typeof normalizeTakeTarg
 	return document?.project.id === target.projectId ? target : null;
 }
 
+/** How long a placed take waits for what "Smooth joins" reads (cursor sidecar, and the audio
+ *  decode when there is no transcript yet) before it is saved unsmoothed. */
+export const TAKE_JOIN_SIGNALS_TIMEOUT_MS = 5000;
+
+/**
+ * What "Smooth joins automatically" needs to smooth the joins of a take about to be placed:
+ * the signals of the take and of the clips it will sit between. Read BEFORE the import reads
+ * the document it saves, so the wait never widens that read-modify-write. Null when the
+ * option is off, the take's length is not known yet (a placeholder clip has no real tail),
+ * or the signals do not arrive in time: the take is then placed as it is, never held up.
+ */
+export async function collectTakeJoinSignals(
+	document: AxcutDocument,
+	target: Parameters<typeof placeTake>[1],
+	clip: TakeClip,
+	timeoutMs = TAKE_JOIN_SIGNALS_TIMEOUT_MS,
+): Promise<ReadonlyMap<string, IdleSignals> | null> {
+	if (!isAutoSmoothJoinsEnabled()) return null;
+	try {
+		const placed = placeTake(document, target, clip).document;
+		const clips = placed.timeline.clips;
+		const index = clips.findIndex((c) => c.id === clip.id);
+		if (index < 0) return null;
+		const assetIds = new Set(
+			[clips[index - 1], clips[index], clips[index + 1]]
+				.filter((c) => c !== undefined)
+				.map((c) => c.assetId),
+		);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const deadline = new Promise<null>((resolve) => {
+			timer = setTimeout(() => resolve(null), timeoutMs);
+		});
+		try {
+			return await Promise.race([collectJoinSignals(placed, assetIds), deadline]);
+		} finally {
+			clearTimeout(timer);
+		}
+	} catch (error) {
+		console.warn("[recording] could not read the take for smooth joins:", error);
+		return null;
+	}
+}
+
+/** The placed take with the joins on either side of it smoothed, or the document unchanged. */
+export function smoothPlacedTake(
+	document: AxcutDocument,
+	clipId: string,
+	signals: ReadonlyMap<string, IdleSignals> | null,
+): AxcutDocument {
+	if (!signals) return document;
+	try {
+		return smoothJoinsAround(document, clipId, {
+			signalsByAssetId: signals,
+			cardClipIds: brandCardClipIds(document),
+		}).document;
+	} catch (error) {
+		console.warn("[recording] smooth joins failed; the take is placed as recorded:", error);
+		return document;
+	}
+}
+
 /**
  * Imports the recording the HUD handed over, and consumes the hand-off so it is imported
  * exactly once. Into a new project, or, when the editor left a take target before recording
@@ -489,6 +555,30 @@ export async function importPendingRecording(
 		// recording to the next editor window.
 		await api.setCurrentRecordingSession(null);
 
+		// Smooth joins (Scenes): read what the joins need now, before the document below.
+		const clipId = createId("clip");
+		const nativeDurationSec = screenDurationMs === undefined ? undefined : screenDurationMs / 1000;
+		let joinSignals: ReadonlyMap<string, IdleSignals> | null = null;
+		const before = useProjectStore.getState().document;
+		const beforeAsset = before?.assets.find((item) => item.id === imported?.id);
+		const knownDurationSec = beforeAsset?.durationSec || nativeDurationSec;
+		if (target && before && beforeAsset && knownDurationSec) {
+			const withKnownDuration = {
+				...before,
+				assets: before.assets.map((item) =>
+					item.id === beforeAsset.id ? { ...item, durationSec: knownDurationSec } : item,
+				),
+			};
+			joinSignals = await collectTakeJoinSignals(withKnownDuration, target, {
+				id: clipId,
+				assetId: beforeAsset.id,
+				sourceStartSec: 0,
+				sourceEndSec: knownDurationSec,
+				origin: "system",
+				reason: "Recorded take",
+			});
+		}
+
 		const { document: doc, saveDocument } = useProjectStore.getState();
 		const asset = doc?.assets.find((item) => item.id === imported?.id);
 		const canPlace =
@@ -497,8 +587,6 @@ export async function importPendingRecording(
 			(target !== null || doc.timeline.clips.length === 0);
 		let where: ImportedTake = "new-project";
 		if (doc && asset && canPlace) {
-			const nativeDurationSec =
-				screenDurationMs === undefined ? undefined : screenDurationMs / 1000;
 			const durationSec = asset.durationSec || nativeDurationSec;
 			const withDuration =
 				durationSec === undefined || asset.durationSec === durationSec
@@ -512,7 +600,7 @@ export async function importPendingRecording(
 			// Insert a provisional clip even if the browser did not report a duration.
 			// Later metadata can size it without turning the automatic import into an undo step.
 			const clip = {
-				id: createId("clip"),
+				id: clipId,
 				assetId: asset.id,
 				sourceStartSec: 0,
 				sourceEndSec: durationSec ?? PLACEHOLDER_DURATION_SEC,
@@ -523,9 +611,15 @@ export async function importPendingRecording(
 			if (target) {
 				// A take added to a project with footage is the user's own edit, asked for in Record
 				// mode: one undo step takes it off again (its media stays in the project).
+				// The take's own auto zooms ride on this step too (`pendingFreshRecordingAutoZoomJoined`),
+				// and so does smoothing its joins: still one Ctrl+Z for the whole take.
 				const placed = placeTake(withDuration, target, clip);
 				where = placed.placement;
-				saved = await saveDocument(placed.document, { history: true, protectLiveEdits: true });
+				const smoothed =
+					durationSec === undefined
+						? placed.document
+						: smoothPlacedTake(placed.document, clip.id, joinSignals);
+				saved = await saveDocument(smoothed, { history: true, protectLiveEdits: true });
 			} else {
 				const seeded = insertAssetClip(withDuration, 0, clip);
 				saved = await saveDocument(seeded, { history: false, protectLiveEdits: true });

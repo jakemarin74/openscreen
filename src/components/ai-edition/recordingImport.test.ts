@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
 import {
 	documentAfterProbedDuration,
@@ -7,19 +7,23 @@ import {
 	replaceTimeline as replaceTimelineOp,
 } from "@/lib/ai-edition/document/timeline";
 import { type AxcutDocument, createEmptyDocument } from "@/lib/ai-edition/schema";
+import { setAutoSmoothJoinsEnabled } from "@/lib/ai-edition/smoothJoinsPrefs";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { undo } from "@/lib/ai-edition/store/undo";
 import { clearHistory, past } from "@/lib/ai-edition/store/undoStack";
 import { probeVideoDuration } from "@/lib/ai-edition/timeline/duration";
+import type { IdleSignals } from "@/lib/ai-edition/timeline/idle-stretches";
 import { normalizeRecordingSession } from "@/lib/recordingSession";
 import { runLoadedMetadataWrite } from "./NewEditorShell";
 import {
 	applyPendingFreshRecordingAutoZooms,
+	collectTakeJoinSignals,
 	consumeFreshRecordingAutoZoomPending,
 	importPendingRecording,
 	markFreshRecordingAutoZoomPending,
 	maybeSaveFreshRecordingAutoZooms,
 } from "./recordingImport";
+import { collectJoinSignals } from "./v4/joinSignals";
 
 // The first describe stubs the store actions, so the bridge is never reached
 // there. The second one runs the REAL store against these, which is the only way
@@ -36,6 +40,12 @@ vi.mock("@/native/client", () => ({
 		cursor: { getTelemetry: bridge.getTelemetry },
 	},
 }));
+
+// Smooth joins reads the takes' signals through this; a test that needs them hands them over.
+vi.mock("./v4/joinSignals", async (importOriginal) => {
+	const real = await importOriginal<typeof import("./v4/joinSignals")>();
+	return { ...real, collectJoinSignals: vi.fn(real.collectJoinSignals) };
+});
 
 vi.mock("@/lib/ai-edition/timeline/duration", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/ai-edition/timeline/duration")>()),
@@ -496,6 +506,143 @@ describe("a take recorded into an open project", () => {
 		expect(bridge.addAsset).not.toHaveBeenCalled();
 		expect(api.clearTakeTarget).toHaveBeenCalled();
 		expect(past).toHaveLength(0);
+	});
+
+	const spoken = (...spans: [number, number][]): IdleSignals => ({
+		words: spans.map(([startSec, endSec]) => ({ startSec, endSec })),
+	});
+	const sourceRanges = () =>
+		(useProjectStore.getState().document as AxcutDocument).timeline.clips.map((c) => [
+			c.assetId,
+			Number(c.sourceStartSec.toFixed(2)),
+			Number((c.sourceEndSec ?? 0).toFixed(2)),
+		]);
+
+	describe("smooth joins", () => {
+		beforeEach(() => {
+			localStorage.clear();
+			// Take 1 talks 1-7 s of its 10 s, the new 5 s take talks 2-4 s.
+			vi.mocked(collectJoinSignals).mockResolvedValue(
+				new Map([
+					["asset_1", spoken([1, 7])],
+					["asset_2", spoken([2, 4])],
+				]),
+			);
+		});
+
+		afterEach(() => {
+			// Back to the real collector (`vi.fn(impl)` resets to `impl`) and the default option.
+			vi.mocked(collectJoinSignals).mockReset();
+			localStorage.clear();
+		});
+
+		it("smooths the join with an appended take in the same undo step", async () => {
+			stubTake({ projectId: PROJECT_ID, mode: "append" });
+
+			await importPendingRecording();
+
+			expect(sourceRanges()).toEqual([
+				["asset_1", 0, 7.3],
+				["asset_2", 1.7, 5],
+			]);
+			expect(past).toHaveLength(1);
+			// Asked only for the take and its neighbour, with the take's real length.
+			const [placedDoc, assetIds] = vi.mocked(collectJoinSignals).mock.calls[0];
+			expect([...(assetIds ?? [])].sort()).toEqual(["asset_1", "asset_2"]);
+			expect(placedDoc.assets.find((a) => a.id === "asset_2")?.durationSec).toBe(5);
+
+			expect(undo()).toBe(true);
+			expect(sourceRanges()).toEqual([["asset_1", 0, 10]]);
+		});
+
+		it("smooths a take re-recorded in place against the clips around it", async () => {
+			const doc = openProject();
+			const third = { ...doc.assets[0], id: "asset_3", originalPath: "/recordings/take-3.mp4" };
+			useProjectStore.setState({
+				document: {
+					...doc,
+					assets: [...doc.assets, third],
+					timeline: {
+						...doc.timeline,
+						clips: [
+							doc.timeline.clips[0],
+							{
+								...doc.timeline.clips[0],
+								id: "clip_3",
+								assetId: "asset_3",
+								timelineStartSec: 10,
+								timelineEndSec: 20,
+							},
+						],
+					},
+				},
+			});
+			vi.mocked(collectJoinSignals).mockResolvedValue(
+				new Map([
+					["asset_1", spoken([1, 7])],
+					["asset_2", spoken([2, 4])],
+					["asset_3", spoken([1, 7])],
+				]),
+			);
+			stubTake({ projectId: PROJECT_ID, mode: "replace", clipId: "clip_3" });
+
+			await importPendingRecording();
+
+			expect(sourceRanges()).toEqual([
+				["asset_1", 0, 7.3],
+				["asset_2", 1.7, 5],
+			]);
+			expect(past).toHaveLength(1);
+			expect(undo()).toBe(true);
+			expect(sourceRanges()).toEqual([
+				["asset_1", 0, 10],
+				["asset_3", 0, 10],
+			]);
+		});
+
+		it("places the take as recorded when the option is off", async () => {
+			setAutoSmoothJoinsEnabled(false);
+			stubTake({ projectId: PROJECT_ID, mode: "append" });
+
+			await importPendingRecording();
+
+			expect(collectJoinSignals).not.toHaveBeenCalled();
+			expect(sourceRanges()).toEqual([
+				["asset_1", 0, 10],
+				["asset_2", 0, 5],
+			]);
+		});
+
+		it("places the take as recorded when its signals cannot be read", async () => {
+			vi.mocked(collectJoinSignals).mockRejectedValue(new Error("no sidecar"));
+			stubTake({ projectId: PROJECT_ID, mode: "append" });
+
+			await expect(importPendingRecording()).resolves.toBe(true);
+
+			expect(sourceRanges()).toEqual([
+				["asset_1", 0, 10],
+				["asset_2", 0, 5],
+			]);
+		});
+
+		it("does not wait for signals that never arrive", async () => {
+			vi.mocked(collectJoinSignals).mockReturnValue(new Promise(() => undefined));
+			const doc = openProject();
+			const signals = await collectTakeJoinSignals(
+				doc,
+				{ projectId: PROJECT_ID, mode: "append" },
+				{
+					id: "clip_new",
+					assetId: "asset_1",
+					sourceStartSec: 0,
+					sourceEndSec: 10,
+					origin: "system",
+					reason: "",
+				},
+				10,
+			);
+			expect(signals).toBeNull();
+		});
 	});
 
 	it("auto-zooms the new take even when earlier takes have zooms, in the same undo step", async () => {

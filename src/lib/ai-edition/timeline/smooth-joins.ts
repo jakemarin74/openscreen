@@ -371,6 +371,12 @@ export function analyzeJoins(document: AxcutDocument, options: SmoothJoinsOption
 			out.push(skip("no-content"));
 			continue;
 		}
+		// Around a freshly placed take, the clips next to it are the user's earlier edits: they
+		// may lose dead air, but footage the user trimmed from them is not given back.
+		if (options.aroundClipId) {
+			if (a.id !== options.aroundClipId) tail.maxDeadAirSec = tail.deadAirSec;
+			if (b.id !== options.aroundClipId) head.maxDeadAirSec = head.deadAirSec;
+		}
 		const pauseSec = tail.deadAirSec + head.deadAirSec;
 		const common = { ...base, tail, head, pauseSec };
 		if (isNaturalPause(pauseSec)) {
@@ -453,7 +459,8 @@ export function smoothJoins(
 
 /**
  * Smooth only the joins on either side of `clipId`: what to run right after a take is
- * appended (or re-recorded in place). Same rules and result as `smoothJoins`.
+ * appended (or re-recorded in place). Same rules and result as `smoothJoins`, except that
+ * the neighbouring clips are only ever trimmed, never extended.
  */
 export function smoothJoinsAround(
 	document: AxcutDocument,

@@ -395,4 +395,18 @@ describe("smoothJoinsAround", () => {
 		expect(b.sourceEndSec).toBeCloseTo(8.3);
 		expect(c.sourceStartSec).toBeCloseTo(2.7);
 	});
+
+	it("never gives back footage trimmed from the neighbouring clip", () => {
+		// A was trimmed right after its last word, with 3 s of silence left in the file; the
+		// new take B starts talking at once, so only B's own side could move, and it cannot.
+		const doc = documentWith([
+			["A", 0, 7.05, 10],
+			["B", 0, 12, 12],
+		]);
+		const result = smoothJoinsAround(doc, "clip_2", {
+			signalsByAssetId: signals({ A: { words: words([1, 7]) }, B: { words: words([0.05, 11]) } }),
+		});
+		expect(result.document).toBe(doc);
+		expect(result.joins[0].status).toBe("unfixable");
+	});
 });
