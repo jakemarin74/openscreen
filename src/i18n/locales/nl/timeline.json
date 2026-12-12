@@ -107,7 +107,16 @@
 		"stepLabelsRemoved": "Step labels removed",
 		"noStepsMarked": "No steps in this recording",
 		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
-		"stepLabelsFailed": "Could not add step labels"
+		"stepLabelsFailed": "Could not add step labels",
+		"smoothJoins": "Smooth joins",
+		"smoothJoinsHint": "Trim the silence where takes meet",
+		"smoothJoinsAuto": "Smooth joins automatically",
+		"smoothJoinsAutoHint": "When a new take is added",
+		"smoothedJoin": "Smoothed {{count}} join",
+		"smoothedJoinsPlural": "Smoothed {{count}} joins",
+		"noJoinsToSmooth": "No joins to smooth",
+		"noJoinsToSmoothDescription": "Every join between takes already has a natural pause, or there is only one take.",
+		"smoothJoinsFailed": "Could not smooth joins"
 	},
 	"audio": {
 		"addVoiceover": "Voice-over toevoegen",

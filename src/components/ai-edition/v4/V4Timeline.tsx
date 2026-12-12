@@ -1,5 +1,6 @@
 import {
 	AudioLines,
+	Blend,
 	Clock,
 	Crosshair,
 	Eraser,
@@ -52,6 +53,10 @@ import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
 import { resolveAspectRatioValue } from "@/lib/ai-edition/document/outputFormat";
 import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
 import type { AxcutAudioTrack, AxcutClip } from "@/lib/ai-edition/schema";
+import {
+	isAutoSmoothJoinsEnabled,
+	setAutoSmoothJoinsEnabled,
+} from "@/lib/ai-edition/smoothJoinsPrefs";
 import { audioGainScalar, getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useTimelineTranscriptGate } from "@/lib/ai-edition/store/transcriptionStore";
@@ -102,6 +107,7 @@ import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
 import styles from "./EditorShellV4.module.css";
 import { IdleHighlight, IdleSuggestionsButton } from "./IdleSuggestions";
+import { collectJoinSignals } from "./joinSignals";
 import { LayoutLane } from "./LayoutLane";
 import { LayoutPicker } from "./LayoutPicker";
 import { useIdleSuggestions } from "./useIdleSuggestions";
@@ -1835,6 +1841,44 @@ export function V4Timeline({
 		}
 	}, [tl, t, shortcuts.nextStep, isMac]);
 
+	// Auto-enhance option 4 — "Smooth joins": trim the silence where two takes meet (and give
+	// back trimmed footage where a take starts talking instantly) so the joins flow like one
+	// recording. One undo step. The option below it turns the same pass on for each new take.
+	const [autoSmoothJoins, setAutoSmoothJoins] = useState(isAutoSmoothJoinsEnabled);
+	const toggleAutoSmoothJoins = useCallback(() => {
+		const next = !isAutoSmoothJoinsEnabled();
+		setAutoSmoothJoinsEnabled(next);
+		setAutoSmoothJoins(next);
+	}, []);
+	const runSmoothJoins = useCallback(async () => {
+		setAutoEnhanceOpen(false);
+		const document = useProjectStore.getState().document;
+		if (!document || document.timeline.clips.length === 0) {
+			toast.error(t("toolbar.importRecordingFirst"));
+			return;
+		}
+		setAutoBusy(true);
+		try {
+			const signals = await collectJoinSignals(document);
+			const fixed = await tl.smoothJoins(signals);
+			if (fixed === 0) {
+				toast.info(t("toolbar.noJoinsToSmooth"), {
+					description: t("toolbar.noJoinsToSmoothDescription"),
+				});
+				return;
+			}
+			toast.success(
+				t(fixed === 1 ? "toolbar.smoothedJoin" : "toolbar.smoothedJoinsPlural", { count: fixed }),
+			);
+		} catch (err) {
+			toast.error(t("toolbar.smoothJoinsFailed"), {
+				description: err instanceof Error ? err.message : String(err),
+			});
+		} finally {
+			setAutoBusy(false);
+		}
+	}, [tl, t]);
+
 	// Auto-enhance option 2 — hand a generic prompt to the AI agent (smart
 	// zooms + cuts) via the chat prompt-bus. The chat panel owns the outcome
 	// toast: submitting is not the same as being accepted (no usable provider
@@ -2288,6 +2332,33 @@ export function V4Timeline({
 												</span>
 											</span>
 										</button>
+										<button
+											type="button"
+											className={styles.recMenuRow}
+											onClick={() => void runSmoothJoins()}
+										>
+											<Blend size={16} style={{ flexShrink: 0 }} />
+											<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+												<span style={{ fontWeight: 600 }}>{t("toolbar.smoothJoins")}</span>
+												<span style={{ fontSize: 12, color: "var(--muted)" }}>
+													{t("toolbar.smoothJoinsHint")}
+												</span>
+											</span>
+										</button>
+										<label className={styles.recMenuRow} style={{ cursor: "pointer" }}>
+											<input
+												type="checkbox"
+												checked={autoSmoothJoins}
+												onChange={toggleAutoSmoothJoins}
+												style={{ flexShrink: 0, width: 16 }}
+											/>
+											<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+												<span style={{ fontWeight: 600 }}>{t("toolbar.smoothJoinsAuto")}</span>
+												<span style={{ fontSize: 12, color: "var(--muted)" }}>
+													{t("toolbar.smoothJoinsAutoHint")}
+												</span>
+											</span>
+										</label>
 										<button
 											type="button"
 											className={styles.recMenuRow}

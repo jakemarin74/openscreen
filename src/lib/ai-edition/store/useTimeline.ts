@@ -23,6 +23,7 @@ import {
 	removeAudioTrack as removeAudioTrackInDocument,
 	trackGroupId,
 } from "../document/audioTracks";
+import { brandCardClipIds } from "../document/brandCardIds";
 import { createId } from "../document/ids";
 import {
 	addLayoutChange as addLayoutChangeInDocument,
@@ -67,12 +68,13 @@ import {
 } from "../timeline/apply-idle-suggestions";
 import { hasAnyClipWithCamera } from "../timeline/camera";
 import { probeAudioDuration, probeVideoDimensions, probeVideoDuration } from "../timeline/duration";
-import type { IdleSuggestion } from "../timeline/idle-stretches";
+import type { IdleSignals, IdleSuggestion } from "../timeline/idle-stretches";
 import {
 	type AnnotationTrackDrop,
 	annotationDropLayers,
 	annotationTrackPills,
 } from "../timeline/regionTracks";
+import { smoothJoins as smoothJoinsInDocument } from "../timeline/smooth-joins";
 import { isStepLabel } from "../timeline/stepLabels";
 import {
 	anchorRegionsWithDerivedMs,
@@ -528,6 +530,24 @@ export function useTimeline() {
 			const next = applyIdleSuggestionsToDocument(doc, suggestions, action);
 			if (next === doc) return false;
 			return saveDocument(next, { history: true });
+		},
+		[projectId, saveDocument],
+	);
+
+	// "Smooth joins": move the in/out points of takes laid side by side so each join has a
+	// natural pause, in one save (one undo step). Returns how many joins changed; 0 when none
+	// needed it or the save failed. Read from the store: the signals took a while to gather.
+	const smoothJoins = useCallback(
+		async (signalsByAssetId: ReadonlyMap<string, IdleSignals>) => {
+			const doc = useProjectStore.getState().document;
+			if (!doc || useProjectStore.getState().projectId !== projectId) return 0;
+			const result = smoothJoinsInDocument(doc, {
+				signalsByAssetId,
+				cardClipIds: brandCardClipIds(doc),
+			});
+			if (result.document === doc) return 0;
+			const saved = await saveDocument(result.document, { history: true });
+			return saved ? result.fixedCount : 0;
 		},
 		[projectId, saveDocument],
 	);
@@ -1929,6 +1949,7 @@ export function useTimeline() {
 		addZoom,
 		addZoomsBulk,
 		applyIdleSuggestions,
+		smoothJoins,
 		addTrim,
 		addAnnotation,
 		replaceStepLabels,

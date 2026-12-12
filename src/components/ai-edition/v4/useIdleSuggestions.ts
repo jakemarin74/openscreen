@@ -24,7 +24,7 @@ import type { VideoSource } from "../VirtualPreview";
 
 const telemetryCache = new Map<string, Promise<CursorTelemetryPoint[] | null>>();
 
-function loadTelemetry(videoPath: string): Promise<CursorTelemetryPoint[] | null> {
+export function loadTelemetry(videoPath: string): Promise<CursorTelemetryPoint[] | null> {
 	let pending = telemetryCache.get(videoPath);
 	if (!pending) {
 		// No telemetry is an answer (an imported video, a bridge that cannot read it): the
@@ -72,7 +72,7 @@ function videoAssetsOnTimeline(
 }
 
 /** The words of each asset's transcript; an asset with no transcript yet is absent. */
-function wordsByAsset(
+export function wordsByAsset(
 	document: AxcutDocument,
 ): Map<string, { startSec: number; endSec: number }[]> {
 	const out = new Map<string, { startSec: number; endSec: number }[]>();
