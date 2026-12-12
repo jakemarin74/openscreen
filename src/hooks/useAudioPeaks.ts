@@ -243,3 +243,21 @@ export function useAudioPeaks(videoUrl?: string, durationSec?: number): Float32A
 
 	return peaks;
 }
+
+/**
+ * The same peaks outside React, through the same per-file cache and shared decode, so a
+ * reader beside the waveform (idle-stretch detection) never decodes a file twice. Resolves
+ * null when the file has no audio or could not be decoded.
+ */
+export async function loadAudioPeaks(
+	videoUrl: string,
+	durationSec: number,
+): Promise<Float32Array | null> {
+	if (peaksCache.has(videoUrl)) return peaksCache.get(videoUrl) ?? null;
+	if (!durationSec) return null;
+	try {
+		return await loadPeaks(videoUrl, durationSec);
+	} catch {
+		return null;
+	}
+}
