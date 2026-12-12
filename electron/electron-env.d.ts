@@ -311,6 +311,18 @@ interface Window {
 			message?: string;
 			error?: string;
 		}>;
+		/** The HUD's steps for the take being recorded (see src/lib/recordingSteps.ts). */
+		updateRecordingSteps: (
+			data: import("../src/lib/recordingSteps").RecordingStepsData | null,
+		) => Promise<void>;
+		/** The steps recorded with a video, read from its `.steps.json` sidecar. */
+		getRecordingSteps: (
+			videoPath: string,
+		) => Promise<import("../src/lib/recordingSteps").RecordingStepsData | null>;
+		/** The "Next step" hotkey was pressed during a take. */
+		onRecordingNextStep: (callback: () => void) => () => void;
+		/** The take moved to step `stepIndex` (0-based), or ended (null). */
+		onRecordingStepChanged: (callback: (stepIndex: number | null) => void) => () => void;
 		onStopRecordingFromTray: (callback: () => void) => () => void;
 		openExternalUrl: (url: string) => Promise<{ success: boolean; error?: string }>;
 		openRepoPage: () => Promise<void>;

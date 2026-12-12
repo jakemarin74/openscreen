@@ -68,6 +68,7 @@ import {
 	annotationDropLayers,
 	annotationTrackPills,
 } from "../timeline/regionTracks";
+import { isStepLabel } from "../timeline/stepLabels";
 import {
 	anchorRegionsWithDerivedMs,
 	dropPillsByIds,
@@ -609,6 +610,29 @@ export function useTimeline() {
 			// churn the callback identity between renders.
 		},
 		[document, saveDocument, ts],
+	);
+
+	/**
+	 * "Show step labels": swaps every step label (see `timeline/stepLabels.ts`) for `labels`, in
+	 * one undo step. An empty list takes them all off. Labels the user edited go too: they are
+	 * the same annotations, still carrying the step id.
+	 */
+	const replaceStepLabels = useCallback(
+		async (labels: AxcutDocument["annotations"]) => {
+			const current = useProjectStore.getState().document;
+			if (!current) return false;
+			const next: AxcutDocument = {
+				...current,
+				annotations: [...current.annotations.filter((a) => !isStepLabel(a)), ...labels],
+			};
+			if (!(await saveDocument(next, { history: true }))) return false;
+			if (selection?.kind === "annotation" && isStepLabel(selection)) {
+				setSelection(null);
+				setMultiSelection([]);
+			}
+			return true;
+		},
+		[saveDocument, selection],
 	);
 
 	const addSpeed = useCallback(
@@ -1884,6 +1908,7 @@ export function useTimeline() {
 		addZoomsBulk,
 		addTrim,
 		addAnnotation,
+		replaceStepLabels,
 		addSpeed,
 		addCameraFullscreen,
 		removeRegion,

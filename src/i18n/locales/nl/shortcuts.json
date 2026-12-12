@@ -27,7 +27,8 @@
 		"deleteSelected": "Selectie verwijderen",
 		"playPause": "Afspelen / Pauzeren",
 		"copySelected": "Selectie kopiëren",
-		"paste": "Plakken"
+		"paste": "Plakken",
+		"nextStep": "Next Step (while recording)"
 	},
 	"fixedActions": {
 		"undo": "Ongedaan maken",

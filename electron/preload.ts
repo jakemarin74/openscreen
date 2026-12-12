@@ -380,6 +380,23 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	discardCursorTelemetry: (recordingId: number) => {
 		return ipcRenderer.invoke("discard-cursor-telemetry", recordingId);
 	},
+	updateRecordingSteps: (data: import("../src/lib/recordingSteps").RecordingStepsData | null) => {
+		return ipcRenderer.invoke("recording-steps:update", data);
+	},
+	getRecordingSteps: (videoPath: string) => {
+		return ipcRenderer.invoke("get-recording-steps", videoPath);
+	},
+	onRecordingNextStep: (callback: () => void) => {
+		const listener = () => callback();
+		ipcRenderer.on("recording-next-step", listener);
+		return () => ipcRenderer.removeListener("recording-next-step", listener);
+	},
+	onRecordingStepChanged: (callback: (stepIndex: number | null) => void) => {
+		const listener = (_event: Electron.IpcRendererEvent, stepIndex: number | null) =>
+			callback(stepIndex);
+		ipcRenderer.on("recording-step-changed", listener);
+		return () => ipcRenderer.removeListener("recording-step-changed", listener);
+	},
 	onStopRecordingFromTray: (callback: () => void) => {
 		const listener = () => callback();
 		ipcRenderer.on("stop-recording-from-tray", listener);

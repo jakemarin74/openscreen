@@ -2,6 +2,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NotesToolbar } from "./NotesToolbar";
+import { ACTIVE_STEP_CLASS, NotesStepHighlight, setActiveNoteStep } from "./notesStepHighlight";
 import {
 	clampNotesFontSize,
 	clampTeleprompterSpeed,
@@ -32,7 +33,7 @@ export function NotesWindow() {
 	const editingLocked = isPlaying || settings.mirrored;
 
 	const editor = useEditor({
-		extensions: [StarterKit],
+		extensions: [StarterKit, NotesStepHighlight],
 		content: initialContent,
 		autofocus: "end",
 		// A restored mirror must lock the note from the very first paint — an effect runs
@@ -114,6 +115,23 @@ export function NotesWindow() {
 			}
 		};
 	}, [editor, isPlaying, settings.speed]);
+
+	// The step the take is on, sent by the main process on every "Next step" press; null
+	// outside a take. Highlighted in place, and scrolled to unless the teleprompter is driving.
+	const [activeStep, setActiveStep] = useState<number | null>(null);
+	useEffect(() => window.electronAPI?.onRecordingStepChanged?.(setActiveStep), []);
+	const isPlayingRef = useRef(isPlaying);
+	isPlayingRef.current = isPlaying;
+	const appliedStepRef = useRef<number | null>(null);
+	useEffect(() => {
+		if (!editor || editor.isDestroyed || appliedStepRef.current === activeStep) return;
+		appliedStepRef.current = activeStep;
+		editor.view.dispatch(setActiveNoteStep(editor.state, activeStep));
+		if (activeStep === null || isPlayingRef.current) return;
+		editor.view.dom
+			.querySelector(`.${ACTIVE_STEP_CLASS}`)
+			?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+	}, [editor, activeStep]);
 
 	const changeSpeed = useCallback((delta: number) => {
 		setSettings((current) => ({

@@ -134,3 +134,10 @@
 	border-top: 1px solid #e5e7eb;
 	margin: 2em 0;
 }
+
+/* The step the take is on (see notesStepHighlight.ts). */
+.tiptap .notes-active-step {
+	background: #fef3c7;
+	box-shadow: -0.4em 0 0 #f59e0b;
+	border-radius: 0.2em;
+}

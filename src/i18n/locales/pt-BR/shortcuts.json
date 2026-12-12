@@ -27,7 +27,8 @@
 		"deleteSelected": "Excluir Selecionado",
 		"playPause": "Reproduzir / Pausar",
 		"copySelected": "Copiar seleção",
-		"paste": "Colar"
+		"paste": "Colar",
+		"nextStep": "Next Step (while recording)"
 	},
 	"fixedActions": {
 		"undo": "Desfazer",

@@ -96,7 +96,18 @@
 		"smartCutsNoSpeech": "Không phát hiện giọng nói",
 		"smartCutsFailed": "Phiên âm thất bại — thử lại trong Media",
 		"addAudioTooltip": "Thêm âm thanh",
-		"addedWord": "Từ đã thêm: \"{{word}}\" — không có âm thanh phía sau"
+		"addedWord": "Từ đã thêm: \"{{word}}\" — không có âm thanh phía sau",
+		"showStepLabels": "Show step labels",
+		"showStepLabelsHint": "A label for each step you marked while recording",
+		"hideStepLabels": "Hide step labels",
+		"hideStepLabelsHint": "Remove the step labels",
+		"stepLabelPrefix": "Step {{number}}",
+		"addedStepLabel": "Added {{count}} step label",
+		"addedStepLabelsPlural": "Added {{count}} step labels",
+		"stepLabelsRemoved": "Step labels removed",
+		"noStepsMarked": "No steps in this recording",
+		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
+		"stepLabelsFailed": "Could not add step labels"
 	},
 	"audio": {
 		"addVoiceover": "Thêm thuyết minh",

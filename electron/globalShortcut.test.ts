@@ -71,3 +71,27 @@ describe("registerOpenAppShortcut", () => {
 		expect(shortcuts.isGlobalShortcutAvailable()).toBe(true);
 	});
 });
+
+describe("registerNextStepShortcut", () => {
+	const NEXT_STEP = { key: "n", ctrl: true, shift: true };
+
+	it("registers for the take and releases the key afterwards", async () => {
+		const shortcuts = await freshModule();
+		expect(shortcuts.registerNextStepShortcut(NEXT_STEP, OPEN_APP, () => undefined)).toBe(true);
+		expect([...registered]).toEqual(["CommandOrControl+Shift+N"]);
+		shortcuts.unregisterNextStepShortcut();
+		expect([...registered]).toEqual([]);
+	});
+
+	it("never takes the Open App key", async () => {
+		const shortcuts = await freshModule();
+		expect(shortcuts.registerNextStepShortcut(OPEN_APP, OPEN_APP, () => undefined)).toBe(false);
+		expect(register).not.toHaveBeenCalled();
+	});
+
+	it("uses the default when nothing is saved", async () => {
+		const shortcuts = await freshModule();
+		expect(await shortcuts.loadAndRegisterNextStepShortcut(() => undefined)).toBe(true);
+		expect([...registered]).toEqual(["CommandOrControl+Shift+N"]);
+	});
+});

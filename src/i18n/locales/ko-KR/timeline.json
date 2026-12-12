@@ -96,7 +96,18 @@
 		"smartCutsNoSpeech": "음성이 감지되지 않음",
 		"smartCutsFailed": "받아쓰기에 실패했습니다 — 미디어에서 다시 시도하세요",
 		"addAudioTooltip": "오디오 추가",
-		"addedWord": "추가한 단어: \"{{word}}\" — 뒤에 오디오가 없습니다"
+		"addedWord": "추가한 단어: \"{{word}}\" — 뒤에 오디오가 없습니다",
+		"showStepLabels": "Show step labels",
+		"showStepLabelsHint": "A label for each step you marked while recording",
+		"hideStepLabels": "Hide step labels",
+		"hideStepLabelsHint": "Remove the step labels",
+		"stepLabelPrefix": "Step {{number}}",
+		"addedStepLabel": "Added {{count}} step label",
+		"addedStepLabelsPlural": "Added {{count}} step labels",
+		"stepLabelsRemoved": "Step labels removed",
+		"noStepsMarked": "No steps in this recording",
+		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
+		"stepLabelsFailed": "Could not add step labels"
 	},
 	"audio": {
 		"addVoiceover": "내레이션 추가",
