@@ -163,7 +163,8 @@
 		"nameRequired": "Digite um nome",
 		"nameTaken": "Já existe uma predefinição com este nome",
 		"loadFailed": "Não foi possível carregar as predefinições",
-		"saveFailed": "Não foi possível salvar a predefinição: {{error}}"
+		"saveFailed": "Não foi possível salvar a predefinição: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Gravação",

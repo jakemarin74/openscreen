@@ -163,7 +163,8 @@
 		"nameRequired": "이름을 입력하세요",
 		"nameTaken": "같은 이름의 프리셋이 이미 있습니다",
 		"loadFailed": "프리셋을 불러오지 못했습니다",
-		"saveFailed": "프리셋을 저장하지 못했습니다: {{error}}"
+		"saveFailed": "프리셋을 저장하지 못했습니다: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "녹화",

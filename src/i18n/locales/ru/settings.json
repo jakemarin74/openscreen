@@ -163,7 +163,8 @@
 		"nameRequired": "Введите название",
 		"nameTaken": "Пресет с таким названием уже существует",
 		"loadFailed": "Не удалось загрузить пресеты",
-		"saveFailed": "Не удалось сохранить пресет: {{error}}"
+		"saveFailed": "Не удалось сохранить пресет: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Запись",

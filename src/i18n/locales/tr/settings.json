@@ -163,7 +163,8 @@
 		"nameRequired": "Bir ad girin",
 		"nameTaken": "Bu adda bir ön ayar zaten var",
 		"loadFailed": "Ön ayarlar yüklenemedi",
-		"saveFailed": "Ön ayar kaydedilemedi: {{error}}"
+		"saveFailed": "Ön ayar kaydedilemedi: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Kayıt",

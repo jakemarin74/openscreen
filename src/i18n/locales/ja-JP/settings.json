@@ -163,7 +163,8 @@
 		"nameRequired": "名前を入力してください",
 		"nameTaken": "この名前のプリセットはすでに存在します",
 		"loadFailed": "プリセットを読み込めませんでした",
-		"saveFailed": "プリセットを保存できませんでした: {{error}}"
+		"saveFailed": "プリセットを保存できませんでした: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "録画",

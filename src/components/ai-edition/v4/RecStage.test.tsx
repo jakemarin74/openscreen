@@ -11,7 +11,7 @@ vi.mock("@/contexts/I18nContext", () => ({
 }));
 
 vi.mock("sonner", () => ({
-	toast: { error: vi.fn() },
+	toast: { error: vi.fn(), success: vi.fn() },
 }));
 
 // Whether the native helper can leave the system cursor out of the pixels. Its own answer (and
@@ -185,6 +185,68 @@ describe("RecStage controls", () => {
 		vi.unstubAllGlobals();
 		cleanup();
 		(window as unknown as { electronAPI?: unknown }).electronAPI = undefined;
+	});
+
+	it("Demo mode turns on auto-zoom, camera and microphone, and asks for a window", async () => {
+		const { getRecordingPrefs, setRecordingPrefs } = stubRecordingPrefs(
+			{ micEnabled: false, camEnabled: false, autoZoomEnabled: false, demoModeEnabled: false },
+			{ id: "screen:1:0", name: "Display 1", display_id: "1", thumbnail: null, appIcon: null },
+		);
+		stubCameras([{ deviceId: "cam", kind: "videoinput", label: "Cam" }]);
+		const getSources = vi.fn(async () => []);
+		Object.assign(window.electronAPI as object, {
+			getSources,
+			usesSystemSourcePicker: vi.fn(async () => false),
+		});
+		renderRecStage();
+		await waitFor(() => expect(getRecordingPrefs).toHaveBeenCalled());
+		await screen.findByRole("button", { name: "Display 1" });
+
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("rec-demo-mode-button"));
+		});
+
+		expect(setRecordingPrefs).toHaveBeenCalledWith({
+			autoZoomEnabled: true,
+			cursorCaptureMode: "editable-overlay",
+			demoModeEnabled: true,
+		});
+		await waitFor(() => expect(setRecordingPrefs).toHaveBeenCalledWith({ camEnabled: true }));
+		expect(toast.success).toHaveBeenCalledWith("rec.demoModeApplied");
+		// A screen was chosen: the picker opens on its Windows tab.
+		await waitFor(() => expect(getSources).toHaveBeenCalled());
+		expect(await screen.findByText("rec.sourceModal.noWindowsFound")).toBeInTheDocument();
+		expect(screen.getByTestId("rec-demo-mode-new-projects-button")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+	});
+
+	it("Demo mode keeps a window that is already chosen", async () => {
+		stubRecordingPrefs(
+			{ micEnabled: false, camEnabled: true },
+			{ id: "window:9:0", name: "Browser", display_id: "", thumbnail: null, appIcon: null },
+		);
+		const getSources = vi.fn(async () => []);
+		Object.assign(window.electronAPI as object, { getSources });
+		renderRecStage();
+		await screen.findByRole("button", { name: "Browser" });
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("rec-demo-mode-button"));
+		});
+		expect(getSources).not.toHaveBeenCalled();
+	});
+
+	it("toggles the Demo mode look for new projects", async () => {
+		const { getRecordingPrefs, setRecordingPrefs } = stubRecordingPrefs({ micEnabled: false });
+		renderRecStage();
+		await waitFor(() => expect(getRecordingPrefs).toHaveBeenCalled());
+		const toggle = screen.getByTestId("rec-demo-mode-new-projects-button");
+		// Absent from older settings files: on.
+		expect(toggle).toHaveAttribute("aria-pressed", "true");
+		fireEvent.click(toggle);
+		expect(setRecordingPrefs).toHaveBeenCalledWith({ demoModeEnabled: false });
+		expect(toggle).toHaveAttribute("aria-pressed", "false");
 	});
 
 	it("hands the choice to Apple's picker instead of listing sources itself", async () => {
@@ -423,6 +485,7 @@ describe("RecStage controls", () => {
 			cursorCaptureMode: "editable-overlay",
 			hideDesktopIcons: false,
 			autoZoomEnabled: true,
+			demoModeEnabled: true,
 		};
 		stubRecordingPrefs();
 		let answerReread: ((prefs: RecordingPrefs) => void) | undefined;
@@ -635,6 +698,7 @@ describe("RecStage controls", () => {
 			cursorCaptureMode: "editable-overlay",
 			hideDesktopIcons: false,
 			autoZoomEnabled: true,
+			demoModeEnabled: true,
 		};
 		act(() => {
 			recordingPrefsListeners.forEach((listener) => listener(resetPrefs));

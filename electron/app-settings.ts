@@ -30,6 +30,12 @@ export interface RecordingPreferences {
 	 * behaviour it gates has been on for every such installation.
 	 */
 	autoZoomEnabled: boolean;
+	/**
+	 * Whether a new project starts with the Demo mode look (src/lib/ai-edition/demoMode.ts)
+	 * when no style preset is marked for new projects. Absent from older settings files, read
+	 * as the default (on). Projects that already exist are never touched by it.
+	 */
+	demoModeEnabled: boolean;
 }
 
 export const DEFAULT_RECORDING_PREFERENCES: RecordingPreferences = {
@@ -44,6 +50,7 @@ export const DEFAULT_RECORDING_PREFERENCES: RecordingPreferences = {
 	cursorCaptureMode: "editable-overlay",
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
+	demoModeEnabled: true,
 };
 
 export interface RecordingSourceDescriptor {
@@ -123,6 +130,7 @@ function parseRecording(raw: RawSettings): RecordingPreferences {
 				: DEFAULT_RECORDING_PREFERENCES.cursorCaptureMode,
 		hideDesktopIcons: bool(raw.hideDesktopIcons, DEFAULT_RECORDING_PREFERENCES.hideDesktopIcons),
 		autoZoomEnabled: bool(raw.autoZoomEnabled, DEFAULT_RECORDING_PREFERENCES.autoZoomEnabled),
+		demoModeEnabled: bool(raw.demoModeEnabled, DEFAULT_RECORDING_PREFERENCES.demoModeEnabled),
 	};
 }
 

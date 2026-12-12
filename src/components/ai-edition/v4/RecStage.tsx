@@ -9,6 +9,7 @@ import {
 	Mic as MicOn,
 	MonitorSmartphone,
 	MousePointer2,
+	Presentation,
 	Volume2,
 	VolumeX,
 	ZoomIn,
@@ -24,6 +25,11 @@ import { useCameraPreviewStream } from "@/hooks/useCameraPreviewStream";
 import { useEditableCursorAvailable } from "@/hooks/useEditableCursorAvailable";
 import { useMicrophoneDevices } from "@/hooks/useMicrophoneDevices";
 import { usePortalOwnsSource } from "@/hooks/usePortalOwnsSource";
+import {
+	DEMO_MODE_RECORDING_PREFS,
+	DEMO_MODE_SOURCE_KIND,
+	isWindowSourceId,
+} from "@/lib/ai-edition/demoMode";
 import { canTurnCameraOn } from "@/lib/cameraAvailability";
 import { canTurnMicrophoneOn } from "@/lib/microphoneAvailability";
 import { canRecordMicrophone, getPlatform } from "@/utils/platformUtils";
@@ -40,6 +46,8 @@ interface RecordingPrefsState {
 	cursorCaptureMode: "editable-overlay" | "system";
 	hideDesktopIcons: boolean;
 	autoZoomEnabled: boolean;
+	/** New projects start with the Demo mode look. */
+	demoModeEnabled: boolean;
 }
 
 const DEFAULT_PREFS: RecordingPrefsState = {
@@ -53,6 +61,7 @@ const DEFAULT_PREFS: RecordingPrefsState = {
 	cursorCaptureMode: "editable-overlay",
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
+	demoModeEnabled: true,
 };
 
 /** The last segment of a Windows or POSIX path; a drive root keeps its letter. */
@@ -358,6 +367,22 @@ export function RecStage({
 		? t("rec.systemPicker")
 		: (source?.name ?? t("rec.selectSource"));
 
+	// ── Demo mode ───────────────────────────────────────────────────
+	// One click for a software demo: a single window, camera and microphone on, auto zoom on,
+	// and new projects in the Demo mode look. Applied once, like a preset: every row below stays
+	// the user's to change afterwards. Camera and microphone go through their toggles' own
+	// checks, so a device that cannot open is never stored on.
+	const applyDemoMode = () => {
+		updatePrefs({ ...DEMO_MODE_RECORDING_PREFS, demoModeEnabled: true });
+		if (!prefs.camEnabled) toggleCamera();
+		if (!prefs.micEnabled && canRecordMicrophone()) toggleMicrophone();
+		setSourceTab(DEMO_MODE_SOURCE_KIND);
+		toast.success(t("rec.demoModeApplied"));
+		// The window itself is the user's to pick: open the picker on its Windows tab unless a
+		// window is already chosen. Where the system owns the choice there is nothing to open.
+		if (!portalOwnsSource && !isWindowSourceId(source?.id)) void openSourceModal();
+	};
+
 	return (
 		<div className={styles.recStage}>
 			<div className={styles.recCols}>
@@ -404,6 +429,45 @@ export function RecStage({
 				</div>
 
 				<div className={styles.recPanel}>
+					<div className={styles.recRow}>
+						<div id={rowLabelId("demoMode")} className={styles.recRowLabel}>
+							<Presentation size={15} />
+							{t("rec.demoMode")}
+						</div>
+						<div className={styles.recRowControl}>
+							<Tooltip content={t("rec.demoModeTip")} side="top">
+								<button
+									type="button"
+									data-testid="rec-demo-mode-button"
+									className={styles.recToggleBtn}
+									aria-labelledby={rowLabelId("demoMode")}
+									onClick={applyDemoMode}
+								>
+									{t("rec.demoModeApply")}
+								</button>
+							</Tooltip>
+						</div>
+					</div>
+
+					<div className={styles.recRow}>
+						<div id={rowLabelId("demoModeNewProjects")} className={styles.recRowLabel}>
+							<Presentation size={15} />
+							{t("rec.demoModeNewProjects")}
+						</div>
+						<Tooltip content={t("rec.demoModeNewProjectsTip")} side="top">
+							<button
+								type="button"
+								data-testid="rec-demo-mode-new-projects-button"
+								className={`${styles.recToggleBtn}${prefs.demoModeEnabled ? ` ${styles.on}` : ""}`}
+								aria-labelledby={rowLabelId("demoModeNewProjects")}
+								aria-pressed={prefs.demoModeEnabled}
+								onClick={() => updatePrefs({ demoModeEnabled: !prefs.demoModeEnabled })}
+							>
+								{prefs.demoModeEnabled ? t("rec.on") : t("rec.off")}
+							</button>
+						</Tooltip>
+					</div>
+
 					{/* No source row on Linux: `SelectSources` has no parameter naming
 					    a source, so this picker could not steer the capture — it only
 					    raised a second portal dialog, via `desktopCapturer.getSources()`,

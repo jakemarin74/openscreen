@@ -262,17 +262,24 @@ export class DocumentService {
 	private readonly onProjectRead?: (document: AxcutDocument) => void;
 	/** The look of the preset marked for new projects, if any (see `newProjectLook`). */
 	private readonly newProjectPreset?: () => Promise<StylePresetAppearance | null>;
+	/**
+	 * The Demo mode look as `legacyEditor` fields while the user has "Demo mode for new
+	 * projects" on, else null (see `newProjectLook`).
+	 */
+	private readonly newProjectDemoLook?: () => Record<string, unknown> | null;
 
 	constructor(
 		projectsRoot: string,
 		mediaRegistryDir: string,
 		onProjectRead?: (document: AxcutDocument) => void,
 		newProjectPreset?: () => Promise<StylePresetAppearance | null>,
+		newProjectDemoLook?: () => Record<string, unknown> | null,
 	) {
 		this.projectsRoot = projectsRoot;
 		this.mediaRegistryDir = mediaRegistryDir;
 		this.onProjectRead = onProjectRead;
 		this.newProjectPreset = newProjectPreset;
+		this.newProjectDemoLook = newProjectDemoLook;
 	}
 
 	async ensureProjectsDir(): Promise<void> {
@@ -416,8 +423,10 @@ export class DocumentService {
 
 	/**
 	 * The look a new project starts from, as `legacyEditor` fields: the preset marked for new
-	 * projects, else the most recently edited project's look, else nothing (factory defaults).
-	 * Never the format — a new project keeps Auto — and never anything tied to footage.
+	 * projects, else Demo mode while it is on for new projects, else the most recently edited
+	 * project's look, else nothing (factory defaults). Never the format — a new project keeps
+	 * Auto — and never anything tied to footage, except under Demo mode, which is 16:9 with the
+	 * camera in the bottom-right corner by definition.
 	 */
 	private async newProjectLook(): Promise<Record<string, unknown> | null> {
 		const preset = await this.newProjectPreset?.().catch((error) => {
@@ -425,6 +434,13 @@ export class DocumentService {
 			return null;
 		});
 		if (preset) return stylePresetLegacyEditor(preset);
+		let demo: Record<string, unknown> | null = null;
+		try {
+			demo = this.newProjectDemoLook?.() ?? null;
+		} catch (error) {
+			console.warn("[ai-edition] could not read the Demo mode preference:", error);
+		}
+		if (demo) return demo;
 		const latest = (await this.readAllProjects()).reduce<AxcutDocument | null>(
 			(best, doc) => (!best || doc.project.updatedAt > best.project.updatedAt ? doc : best),
 			null,

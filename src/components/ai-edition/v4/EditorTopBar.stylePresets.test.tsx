@@ -11,9 +11,13 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/contexts/I18nContext";
 import { ShortcutsProvider } from "@/contexts/ShortcutsContext";
 import { LOCALE_STORAGE_KEY } from "@/i18n/config";
+import { demoModePatch } from "@/lib/ai-edition/demoModeEditor";
+import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import {
 	DEFAULT_EDITOR_SETTINGS,
 	type EditorSettingsSnapshot,
+	getEditorSettings,
+	patchEditorSettings,
 } from "@/lib/ai-edition/store/editorSettings";
 import type { StylePreset } from "@/lib/ai-edition/stylePresets";
 import {
@@ -164,7 +168,11 @@ describe("Presets menu in the editor top bar", () => {
 		renderPane();
 		const menu = await openMenu();
 		const rows = within(menu).getAllByRole("menuitemradio");
-		expect(rows.map((row) => row.textContent)).toEqual(["OpenScreenBuilt-in", "Warm"]);
+		expect(rows.map((row) => row.textContent)).toEqual([
+			"OpenScreenBuilt-in",
+			"Demo modeBuilt-in",
+			"Warm",
+		]);
 		expect(state.presets.list).toHaveBeenCalledTimes(1);
 		// The built-in row manages nothing: only the saved one has a "⋯".
 		expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(1);
@@ -214,6 +222,30 @@ describe("Presets menu in the editor top bar", () => {
 		fireEvent.click(screen.getByRole("menuitemradio", { name: /OpenScreen/ }));
 		expect(state.set).toHaveBeenCalledTimes(1);
 		expect(state.set).toHaveBeenCalledWith(stylePresetPatch(factoryStylePresetAppearance()));
+	});
+
+	it("applies Demo mode from its row as one settings write, and marks it after", async () => {
+		renderPane();
+		await openMenu();
+		fireEvent.click(screen.getByRole("menuitemradio", { name: /Demo mode/ }));
+		expect(state.set).toHaveBeenCalledTimes(1);
+		expect(state.set).toHaveBeenCalledWith(demoModePatch());
+		await waitFor(() => expect(state.toastSuccess).toHaveBeenCalledWith("Applied “Demo mode”"));
+		cleanup();
+
+		state.settings = getEditorSettings(
+			patchEditorSettings({ legacyEditor: null } as unknown as AxcutDocument, demoModePatch()),
+		);
+		renderPane();
+		await openMenu();
+		expect(screen.getByRole("menuitemradio", { name: /Demo mode/ })).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		expect(screen.getByRole("menuitemradio", { name: /OpenScreen/ })).toHaveAttribute(
+			"aria-checked",
+			"false",
+		);
 	});
 
 	it("marks the row matching the current look", async () => {

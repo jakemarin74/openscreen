@@ -62,6 +62,22 @@ describe("app settings store", () => {
 		);
 	});
 
+	it("persists the Demo mode choice for new projects and reads a missing key as on", () => {
+		const dir = temp();
+		const file = path.join(dir, "recording-settings.json");
+		const store = new AppSettingsStore(dir);
+		expect(store.getSnapshot().recording.demoModeEnabled).toBe(true);
+		expect(
+			store.setRecordingPreferences({ demoModeEnabled: false }).recording.demoModeEnabled,
+		).toBe(false);
+		expect(new AppSettingsStore(dir).getSnapshot().recording.demoModeEnabled).toBe(false);
+		writeFileSync(file, JSON.stringify({ autoZoomEnabled: false }), "utf8");
+		expect(store.getSnapshot().recording.demoModeEnabled).toBe(true);
+		expect(() => store.setRecordingPreferences({ demoModeEnabled: "no" as never })).toThrow(
+			TypeError,
+		);
+	});
+
 	it("stores the last source beside the recording preferences", () => {
 		const dir = temp();
 		const store = new AppSettingsStore(dir);

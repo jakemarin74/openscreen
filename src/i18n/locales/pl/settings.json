@@ -163,7 +163,8 @@
 		"nameRequired": "Podaj nazwę",
 		"nameTaken": "Ustawienie o tej nazwie już istnieje",
 		"loadFailed": "Nie udało się wczytać ustawień",
-		"saveFailed": "Nie udało się zapisać ustawienia: {{error}}"
+		"saveFailed": "Nie udało się zapisać ustawienia: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Nagranie",

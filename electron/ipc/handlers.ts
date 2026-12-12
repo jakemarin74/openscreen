@@ -19,6 +19,7 @@ import {
 } from "electron";
 import { z } from "zod";
 import { DEFAULT_WEBCAM_QUALITY, type WebcamQualityId } from "../../src/hooks/webcamCaptureTarget";
+import { demoModeLegacyEditor } from "../../src/lib/ai-edition/demoMode";
 import {
 	type AxcutDocument,
 	isAxcutDocumentFile,
@@ -760,6 +761,8 @@ export interface RecordingPrefs {
 	hideDesktopIcons: boolean;
 	/** Whether a fresh take gets automatic zooms on import. Persisted; defaults on. */
 	autoZoomEnabled: boolean;
+	/** Whether new projects start with the Demo mode look. Persisted; defaults on. */
+	demoModeEnabled: boolean;
 }
 const defaultRecordingPrefs: RecordingPrefs = {
 	micEnabled: false,
@@ -773,6 +776,7 @@ const defaultRecordingPrefs: RecordingPrefs = {
 	cursorCaptureMode: "editable-overlay",
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
+	demoModeEnabled: true,
 };
 
 // Cached source from the user's pick. Used by setDisplayMediaRequestHandler in main.ts for cursor-free capture.
@@ -5487,6 +5491,7 @@ export function registerIpcHandlers(
 		DEFAULT_RECORDINGS_DIR,
 		approveDocumentMedia,
 		() => stylePresets.newProjectAppearance(),
+		() => (appSettings.getSnapshot().recording.demoModeEnabled ? demoModeLegacyEditor() : null),
 	);
 
 	// LlmConfigStore is single-instance for a duller reason — its constructor does

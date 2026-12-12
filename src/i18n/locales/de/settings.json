@@ -163,7 +163,8 @@
 		"nameRequired": "Bitte gib einen Namen ein",
 		"nameTaken": "Eine Vorgabe mit diesem Namen existiert bereits",
 		"loadFailed": "Vorgaben konnten nicht geladen werden",
-		"saveFailed": "Vorgabe konnte nicht gespeichert werden: {{error}}"
+		"saveFailed": "Vorgabe konnte nicht gespeichert werden: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Aufnahme",
