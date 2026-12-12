@@ -151,7 +151,11 @@
 		"demoModeTip": "Sets up a software demo: one window, camera and microphone on, auto-zoom on.",
 		"demoModeApplied": "Demo mode applied. Pick the window to record.",
 		"demoModeNewProjects": "Demo mode look for new projects",
-		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed."
+		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed.",
+		"takeDestination": "Where the take goes",
+		"addToThisProject": "Add to this project",
+		"newProject": "New project",
+		"startRecordingAddHint": "Opens the recording bar and closes this editor window. The take is added to the end of this project, before its end card."
 	},
 	"mediaStage": {
 		"openProjectFirst": "먼저 프로젝트를 여세요",
@@ -514,5 +518,12 @@
 	"cpuCompositor": {
 		"notice": "호환되는 GPU가 없어 CPU로 렌더링합니다. 재생이 느려집니다.",
 		"exportWarning": "호환되는 GPU가 없습니다. 이 내보내기는 CPU에서 실행되며 평소보다 훨씬 오래 걸립니다."
+	},
+	"takes": {
+		"imported": {
+			"new-project": "Recording added to a new project",
+			"appended": "Take added to the end of this project",
+			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
+		}
 	}
 }

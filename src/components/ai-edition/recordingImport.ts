@@ -16,6 +16,8 @@
 
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
 import { createId } from "@/lib/ai-edition/document/ids";
+import { placeTake, zoomsOnAsset } from "@/lib/ai-edition/document/takes";
+import { normalizeTakeTarget, type TakePlacement } from "@/lib/ai-edition/document/takeTarget";
 import {
 	clipAwaitsProbedDuration,
 	insertAssetClip,
@@ -50,6 +52,11 @@ import { nativeBridgeClient } from "@/native/client";
 // records the project id so a later undo or delete cannot silently re-seed it.
 let pendingFreshRecordingAutoZoom = false;
 let pendingFreshRecordingAutoZoomPath: string | null = null;
+// Set when the take joined a project that already had footage (Scenes). Then "already
+// zoomed" means zooms on THIS take's clips, not on the document, and the zooms are written
+// without an undo step of their own: the take's placement is that step, so one Ctrl+Z takes
+// the take and its zooms off together.
+let pendingFreshRecordingAutoZoomJoined = false;
 let appliedFreshRecordingAutoZoomProjectId: string | null = null;
 let freshRecordingAutoZoomSaveChain: Promise<void> = Promise.resolve();
 
@@ -104,15 +111,20 @@ async function reportReadyRecording(): Promise<void> {
 	}
 }
 
-export function markFreshRecordingAutoZoomPending(assetPath: string): void {
+export function markFreshRecordingAutoZoomPending(
+	assetPath: string,
+	options: { joined?: boolean } = {},
+): void {
 	pendingFreshRecordingAutoZoom = true;
 	pendingFreshRecordingAutoZoomPath = assetPath;
+	pendingFreshRecordingAutoZoomJoined = options.joined === true;
 	appliedFreshRecordingAutoZoomProjectId = null;
 }
 
 function clearFreshRecordingAutoZoomPending(): void {
 	pendingFreshRecordingAutoZoom = false;
 	pendingFreshRecordingAutoZoomPath = null;
+	pendingFreshRecordingAutoZoomJoined = false;
 }
 
 export function consumeFreshRecordingAutoZoomPending(): boolean {
@@ -199,10 +211,18 @@ function hasProbedDurationForPendingAsset(document: AxcutDocument): boolean {
 	return !document.timeline.clips.some((clip) => clipAwaitsProbedDuration(clip, asset.id));
 }
 
+/** Whether the pending take already has zooms: any zoom in a project of its own, only zooms
+ *  on its clips once it joined a project with other takes. */
+function pendingTakeIsZoomed(document: AxcutDocument): boolean {
+	if (!pendingFreshRecordingAutoZoomJoined) return (document.zoomRanges?.length ?? 0) > 0;
+	const asset = pendingFreshRecordingAsset(document);
+	return asset ? zoomsOnAsset(document, asset.id) > 0 : false;
+}
+
 function canApplyFreshRecordingAutoZooms(document: AxcutDocument): boolean {
 	if (!pendingFreshRecordingAutoZoom) return false;
 	if (appliedFreshRecordingAutoZoomProjectId === document.project.id) return false;
-	if ((document.zoomRanges?.length ?? 0) > 0) return false;
+	if (pendingTakeIsZoomed(document)) return false;
 	if ((document.timeline?.clips?.length ?? 0) === 0) return false;
 	if (!hasProbedDurationForPendingAsset(document)) return false;
 	return document.assets.some(isPendingFreshRecordingAsset);
@@ -211,7 +231,7 @@ function canApplyFreshRecordingAutoZooms(document: AxcutDocument): boolean {
 /** Zooms are on the document already -- the wand ran, or a redo brought them back.
  *  The take is decorated, so the hand-off is spent for this project. */
 function markDecoratedIfZoomed(document: AxcutDocument): boolean {
-	if ((document.zoomRanges?.length ?? 0) === 0) return false;
+	if (!pendingTakeIsZoomed(document)) return false;
 	clearFreshRecordingAutoZoomPending();
 	appliedFreshRecordingAutoZoomProjectId = document.project.id;
 	return true;
@@ -309,7 +329,7 @@ export async function maybeSaveFreshRecordingAutoZooms(
 			if ((await waitForDocumentSaves(deps.waitTimeoutMs)) === "timeout") return false;
 			const current = liveDocument(document);
 			if (current.project.id !== latest.project.id) return false;
-			if ((current.zoomRanges?.length ?? 0) > 0) {
+			if (pendingTakeIsZoomed(current)) {
 				appliedFreshRecordingAutoZoomProjectId = current.project.id;
 				clearFreshRecordingAutoZoomPending();
 				return false;
@@ -323,8 +343,13 @@ export async function maybeSaveFreshRecordingAutoZooms(
 			// Nothing to write: the pass returned the document it was given, because a
 			// guard refused it or the take has no click.
 			if (next === latest) return false;
+			// A take that joined a project rides on the undo step that placed it. Read before
+			// the write: a clear during it must not change which history it gets.
+			const joined = pendingFreshRecordingAutoZoomJoined;
 			const saved = await saveWithDeadline(
-				useProjectStore.getState().saveDocument(next, { history: true }),
+				joined
+					? useProjectStore.getState().saveDocument(next, { history: false })
+					: useProjectStore.getState().saveDocument(next, { history: true }),
 				deps.saveTimeoutMs ?? DOCUMENT_SAVES_WAIT_TIMEOUT_MS,
 			);
 			// The write never answered. Keep pending and let go of the chain, so nothing
@@ -338,7 +363,7 @@ export async function maybeSaveFreshRecordingAutoZooms(
 			// cannot tell what landed, so do not clear pending.
 			if ((await waitForDocumentSaves(deps.waitTimeoutMs)) === "timeout") return saved;
 			const stored = useProjectStore.getState().document;
-			if (saved && stored && (stored.zoomRanges?.length ?? 0) > 0) {
+			if (saved && stored && pendingTakeIsZoomed(stored)) {
 				appliedFreshRecordingAutoZoomProjectId = stored.project.id;
 				clearFreshRecordingAutoZoomPending();
 			}
@@ -373,9 +398,32 @@ export async function maybeSaveFreshRecordingAutoZooms(
 	});
 }
 
+/** Where an imported take ended up. */
+export type ImportedTake = "new-project" | TakePlacement;
+
 /**
- * Imports the recording the HUD handed over into a new project, and consumes the
- * hand-off so it is imported exactly once.
+ * The project a take recorded from an open project belongs to (Scenes), loaded and on screen,
+ * or null when it should open as a new project: no target, or the target project is gone.
+ */
+async function openTakeTargetProject(target: ReturnType<typeof normalizeTakeTarget>) {
+	if (!target) return null;
+	const store = useProjectStore.getState();
+	try {
+		if (store.projectId !== target.projectId || !store.document) {
+			await store.loadProject(target.projectId);
+		}
+	} catch (error) {
+		console.warn("[recording] the take's project could not be opened, starting a new one:", error);
+		return null;
+	}
+	const document = useProjectStore.getState().document;
+	return document?.project.id === target.projectId ? target : null;
+}
+
+/**
+ * Imports the recording the HUD handed over, and consumes the hand-off so it is imported
+ * exactly once. Into a new project, or, when the editor left a take target before recording
+ * (Scenes), into that project: appended before its end card, or in place of one clip.
  *
  * Returns false when there is nothing pending — the caller then falls back to
  * reopening the most recent project. Throws if the import itself fails, leaving
@@ -388,11 +436,17 @@ export async function importPendingRecording(
 	 * the editor is the only window left to say it.
 	 */
 	onWarning?: (message: string) => void,
+	/** Called once the take is on a timeline, with where it went. */
+	onImported?: (where: ImportedTake) => void,
 ): Promise<boolean> {
 	const api = window.electronAPI;
 	if (!api) return false;
 
+	// Read once, cleared whatever happens next: with no take waiting the user came back without
+	// one, and a target left behind would send some later, unrelated take into this project.
+	const rawTarget = await api.getTakeTarget?.().catch(() => null);
 	const result = await api.getCurrentRecordingSession();
+	await api.clearTakeTarget?.().catch(() => undefined);
 	const screenPath = result.success ? result.session?.screenVideoPath : undefined;
 	if (!screenPath) return false;
 	const pending: typeof pendingCompletion = result.session
@@ -405,10 +459,12 @@ export async function importPendingRecording(
 		const screenDurationMs = result.session?.screenDurationMs;
 
 		const label = screenPath.split(/[\\/]/).pop() || "Recording";
-		const created = await useProjectStore
-			.getState()
-			.createProject(`Recording ${new Date().toLocaleString()}`);
-		if (pending) pending.projectId = created.project.id;
+		const target = await openTakeTargetProject(normalizeTakeTarget(rawTarget));
+		const projectId = target
+			? target.projectId
+			: (await useProjectStore.getState().createProject(`Recording ${new Date().toLocaleString()}`))
+					.project.id;
+		if (pending) pending.projectId = projectId;
 		const { addAsset } = useProjectStore.getState();
 		// A native take already carries its duration. Waiting for the browser to
 		// probe it again delays the first clip on a cold editor launch.
@@ -426,7 +482,7 @@ export async function importPendingRecording(
 		// a click. What governs is the mode THIS take was recorded in, not the current
 		// preference.
 		if (cursorCaptureMode !== "system") {
-			markFreshRecordingAutoZoomPending(screenPath);
+			markFreshRecordingAutoZoomPending(screenPath, { joined: target !== null });
 		}
 		// Consumed: the recording now lives in a project. Cleared here rather than
 		// after the timeline seed below so a failure down there can't hand the same
@@ -435,7 +491,12 @@ export async function importPendingRecording(
 
 		const { document: doc, saveDocument } = useProjectStore.getState();
 		const asset = doc?.assets.find((item) => item.id === imported?.id);
-		if (doc?.project.id === created.project.id && asset && doc.timeline.clips.length === 0) {
+		const canPlace =
+			doc?.project.id === projectId &&
+			asset !== undefined &&
+			(target !== null || doc.timeline.clips.length === 0);
+		let where: ImportedTake = "new-project";
+		if (doc && asset && canPlace) {
 			const nativeDurationSec =
 				screenDurationMs === undefined ? undefined : screenDurationMs / 1000;
 			const durationSec = asset.durationSec || nativeDurationSec;
@@ -450,15 +511,25 @@ export async function importPendingRecording(
 						};
 			// Insert a provisional clip even if the browser did not report a duration.
 			// Later metadata can size it without turning the automatic import into an undo step.
-			const seeded = insertAssetClip(withDuration, 0, {
+			const clip = {
 				id: createId("clip"),
 				assetId: asset.id,
 				sourceStartSec: 0,
 				sourceEndSec: durationSec ?? PLACEHOLDER_DURATION_SEC,
-				origin: "system",
-				reason: "Auto-imported recording",
-			});
-			const saved = await saveDocument(seeded, { history: false, protectLiveEdits: true });
+				origin: "system" as const,
+				reason: target ? "Recorded take" : "Auto-imported recording",
+			};
+			let saved: boolean;
+			if (target) {
+				// A take added to a project with footage is the user's own edit, asked for in Record
+				// mode: one undo step takes it off again (its media stays in the project).
+				const placed = placeTake(withDuration, target, clip);
+				where = placed.placement;
+				saved = await saveDocument(placed.document, { history: true, protectLiveEdits: true });
+			} else {
+				const seeded = insertAssetClip(withDuration, 0, clip);
+				saved = await saveDocument(seeded, { history: false, protectLiveEdits: true });
+			}
 			// A save superseded by an edit or project switch also returns false.
 			if (!saved && useProjectStore.getState().document === doc) {
 				throw new Error("Failed to save the recording timeline");
@@ -469,6 +540,7 @@ export async function importPendingRecording(
 		if (latest) {
 			await maybeSaveFreshRecordingAutoZooms(latest);
 		}
+		onImported?.(where);
 		if (warning) {
 			onWarning?.(warning);
 		}

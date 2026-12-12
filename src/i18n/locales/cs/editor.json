@@ -151,7 +151,11 @@
 		"demoModeTip": "Sets up a software demo: one window, camera and microphone on, auto-zoom on.",
 		"demoModeApplied": "Demo mode applied. Pick the window to record.",
 		"demoModeNewProjects": "Demo mode look for new projects",
-		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed."
+		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed.",
+		"takeDestination": "Where the take goes",
+		"addToThisProject": "Add to this project",
+		"newProject": "New project",
+		"startRecordingAddHint": "Opens the recording bar and closes this editor window. The take is added to the end of this project, before its end card."
 	},
 	"mediaStage": {
 		"openProjectFirst": "Nejprve otevřete projekt",
@@ -514,5 +518,12 @@
 	"cpuCompositor": {
 		"notice": "Běží bez kompatibilního GPU, takže renderování probíhá na CPU a přehrávání je pomalejší.",
 		"exportWarning": "Žádné kompatibilní GPU: tento export běží na CPU a bude trvat mnohem déle než obvykle."
+	},
+	"takes": {
+		"imported": {
+			"new-project": "Recording added to a new project",
+			"appended": "Take added to the end of this project",
+			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
+		}
 	}
 }

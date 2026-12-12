@@ -11,6 +11,7 @@ import {
 	Music,
 	PanelsTopLeft,
 	Pencil,
+	RotateCcw,
 	Scissors,
 	Sparkles,
 	Trash2,
@@ -46,7 +47,10 @@ import {
 	packAudioTrackRows,
 	slipAudioOffsetMs,
 } from "@/lib/ai-edition/document/audioTracks";
-import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
+import {
+	type BrandCardKind,
+	parseBrandCardAnnotationId,
+} from "@/lib/ai-edition/document/brandCards";
 import { createId } from "@/lib/ai-edition/document/ids";
 import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
 import { resolveAspectRatioValue } from "@/lib/ai-edition/document/outputFormat";
@@ -669,6 +673,7 @@ export function V4Timeline({
 	playing,
 	onTogglePlay,
 	onEditClip,
+	onRerecordClip,
 	onAddVoiceover,
 	onAnnotationRowCountChange,
 	onOpenBrandCard,
@@ -688,6 +693,8 @@ export function V4Timeline({
 	/** Opens the (now single, shell-level) EditClipModal for this clip —
 	 * trim in/out and crop both live there per-clip. */
 	onEditClip: (clip: AxcutClip) => void;
+	/** Records a new take that replaces this clip (Scenes). Absent: no Re-record button. */
+	onRerecordClip?: (clipId: string) => void;
 	/** Opens the voiceover recorder. Shell-level like the clip editor: the
 	 *  dialog owns the microphone and the shell owns the transport. */
 	onAddVoiceover: () => void;
@@ -1787,6 +1794,19 @@ export function V4Timeline({
 	// steps marked with the Next step hotkey while recording. Plain annotations, so they render
 	// in preview and export and stay editable; the same row takes them all off again.
 	const hasStepLabels = tl.annotationRegions.some(isStepLabel);
+	// Title and end cards are stills from the brand kit: there is nothing to re-record.
+	const brandCardClipIds = useMemo(
+		() =>
+			new Set(
+				tl.annotationRegions.flatMap((annotation) => {
+					const clipId = (annotation as { clipId?: unknown }).clipId;
+					return parseBrandCardAnnotationId(annotation.id) && typeof clipId === "string"
+						? [clipId]
+						: [];
+				}),
+			),
+		[tl.annotationRegions],
+	);
 	const toggleStepLabels = useCallback(async () => {
 		setAutoEnhanceOpen(false);
 		const document = useProjectStore.getState().document;
@@ -2815,6 +2835,12 @@ export function V4Timeline({
 											e.stopPropagation();
 											onEditClip(c);
 										}}
+										// Right-click selects the clip, which shows its actions (Re-record, delete).
+										onContextMenu={(e) => {
+											e.preventDefault();
+											e.stopPropagation();
+											tl.selectClip(c.id);
+										}}
 										// The file name is here rather than on the card: which file a clip
 										// comes from matters less than what can be done with it.
 										title={`${asset?.label ?? c.assetId}\n${t("toolbar.dragToReorderHint")}`}
@@ -2841,6 +2867,23 @@ export function V4Timeline({
 											>
 												<Pencil size={15} />
 											</button>
+											{selected && !narrow && onRerecordClip && !brandCardClipIds.has(c.id) ? (
+												<button
+													type="button"
+													className={styles.tlClipEdit}
+													data-no-clip-drag
+													data-testid="clip-rerecord"
+													title={t("toolbar.rerecordClipHint")}
+													aria-label={t("toolbar.rerecordClip")}
+													onClick={(e) => {
+														e.stopPropagation();
+														onRerecordClip(c.id);
+													}}
+													onKeyDown={keepActivationKey}
+												>
+													<RotateCcw size={15} />
+												</button>
+											) : null}
 											{cardFitsDuration(boxLen * pxPerSec - gutterPx, durText) ? (
 												<span className={styles.tlClipDuration}>{durText}</span>
 											) : null}
