@@ -163,7 +163,8 @@
 		"nameRequired": "请输入名称",
 		"nameTaken": "已存在同名预设",
 		"loadFailed": "无法加载预设",
-		"saveFailed": "无法保存预设：{{error}}"
+		"saveFailed": "无法保存预设：{{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "录制",

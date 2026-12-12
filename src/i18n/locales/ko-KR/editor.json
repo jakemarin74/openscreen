@@ -145,7 +145,13 @@
 		},
 		"recordingsFolder": "녹화 폴더",
 		"resetRecordingsFolder": "기본값으로 재설정",
-		"recordingsFolderFailed": "해당 폴더로 전환하지 못했습니다"
+		"recordingsFolderFailed": "해당 폴더로 전환하지 못했습니다",
+		"demoMode": "Demo mode",
+		"demoModeApply": "Apply",
+		"demoModeTip": "Sets up a software demo: one window, camera and microphone on, auto-zoom on.",
+		"demoModeApplied": "Demo mode applied. Pick the window to record.",
+		"demoModeNewProjects": "Demo mode look for new projects",
+		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed."
 	},
 	"mediaStage": {
 		"openProjectFirst": "먼저 프로젝트를 여세요",

@@ -163,7 +163,8 @@
 		"nameRequired": "Escribe un nombre",
 		"nameTaken": "Ya existe un preajuste con este nombre",
 		"loadFailed": "No se pudieron cargar los preajustes",
-		"saveFailed": "No se pudo guardar el preajuste: {{error}}"
+		"saveFailed": "No se pudo guardar el preajuste: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Grabación",

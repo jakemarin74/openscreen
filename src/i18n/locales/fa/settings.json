@@ -163,7 +163,8 @@
 		"nameRequired": "نامی وارد کنید",
 		"nameTaken": "پیش‌تنظیمی با این نام وجود دارد",
 		"loadFailed": "بارگیری پیش‌تنظیم‌ها ممکن نشد",
-		"saveFailed": "ذخیرهٔ پیش‌تنظیم ممکن نشد ({{error}})"
+		"saveFailed": "ذخیرهٔ پیش‌تنظیم ممکن نشد ({{error}})",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "ضبط اصلی",

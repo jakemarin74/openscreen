@@ -163,7 +163,8 @@
 		"nameRequired": "Voer een naam in",
 		"nameTaken": "Er bestaat al een preset met deze naam",
 		"loadFailed": "Kon de presets niet laden",
-		"saveFailed": "Kon de preset niet opslaan: {{error}}"
+		"saveFailed": "Kon de preset niet opslaan: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Opname",

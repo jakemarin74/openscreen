@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEMO_MODE_APPEARANCE, demoModeLegacyEditor } from "../../src/lib/ai-edition/demoMode";
 import type { AxcutAsset, AxcutDocument } from "../../src/lib/ai-edition/schema";
 import { axcutSchemaVersion } from "../../src/lib/ai-edition/schema";
 import {
@@ -126,6 +127,45 @@ describe("DocumentService", () => {
 					},
 				]) {
 					const next = new DocumentService(tempDir, mediaDir, undefined, provider);
+					expect(getEditorSettings(await next.createProject("Next")).padding).toBe(22);
+				}
+			});
+
+			it("starts from Demo mode while it is on, after a marked preset", async () => {
+				await editedProject(22, "2026-03-01T00:00:00.000Z");
+				const demo = new DocumentService(
+					tempDir,
+					mediaDir,
+					undefined,
+					async () => null,
+					() => demoModeLegacyEditor(),
+				);
+				const settings = getEditorSettings(await demo.createProject("Next"));
+				expect(stylePresetAppearanceFromSettings(settings)).toEqual(DEMO_MODE_APPEARANCE);
+				expect(settings.aspectRatio).toBe("16:9");
+				expect(settings.formatFollowCursor).toBe(false);
+				expect(settings.webcamAnchor).toBe("bottom-right");
+
+				const presetWins = new DocumentService(
+					tempDir,
+					mediaDir,
+					undefined,
+					async () => PRESET,
+					() => demoModeLegacyEditor(),
+				);
+				expect(getEditorSettings(await presetWins.createProject("P")).padding).toBe(PRESET.padding);
+			});
+
+			it("inherits the last project's look when Demo mode is off or unreadable", async () => {
+				await editedProject(22, "2026-03-01T00:00:00.000Z");
+				vi.spyOn(console, "warn").mockImplementation(() => undefined);
+				for (const provider of [
+					() => null,
+					() => {
+						throw new Error("settings unreadable");
+					},
+				]) {
+					const next = new DocumentService(tempDir, mediaDir, undefined, undefined, provider);
 					expect(getEditorSettings(await next.createProject("Next")).padding).toBe(22);
 				}
 			});

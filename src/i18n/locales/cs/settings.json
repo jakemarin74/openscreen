@@ -163,7 +163,8 @@
 		"nameRequired": "Zadejte název",
 		"nameTaken": "Předvolba s tímto názvem již existuje",
 		"loadFailed": "Předvolby se nepodařilo načíst",
-		"saveFailed": "Předvolbu se nepodařilo uložit: {{error}}"
+		"saveFailed": "Předvolbu se nepodařilo uložit: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Nahrávka",

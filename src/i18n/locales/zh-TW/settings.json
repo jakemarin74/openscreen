@@ -163,7 +163,8 @@
 		"nameRequired": "請輸入名稱",
 		"nameTaken": "已有同名的預設",
 		"loadFailed": "無法載入預設",
-		"saveFailed": "無法儲存預設：{{error}}"
+		"saveFailed": "無法儲存預設：{{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "錄影",

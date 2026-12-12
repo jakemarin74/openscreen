@@ -163,7 +163,8 @@
 		"nameRequired": "Enter a name",
 		"nameTaken": "A preset with this name already exists",
 		"loadFailed": "Could not load presets",
-		"saveFailed": "Could not save the preset: {{error}}"
+		"saveFailed": "Could not save the preset: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Recording",

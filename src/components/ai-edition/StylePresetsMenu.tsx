@@ -2,7 +2,8 @@
 //
 // A preset is a file on disk (see src/lib/ai-edition/stylePresets.ts), so everything but
 // applying one goes through `nativeBridgeClient.presets`. Applying is a single
-// `useEditorSettings().set(patch)`, so one Ctrl+Z takes the whole look back.
+// `useEditorSettings().set(patch)`, so one Ctrl+Z takes the whole look back. The built-in
+// "Demo mode" row (src/lib/ai-edition/demoMode.ts) applies the same way.
 //
 // Secondary actions (reveal, rename, update, delete) open INLINE under their row rather
 // than in a nested popover: a second Radix layer inside this one would fight it for
@@ -13,6 +14,8 @@ import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useScopedT } from "@/contexts/I18nContext";
+import { demoModePatch, isDemoModeLook } from "@/lib/ai-edition/demoModeEditor";
+import type { EditorSettingsPatch } from "@/lib/ai-edition/store/editorSettings";
 import { getEditorSettings, patchEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
@@ -51,6 +54,9 @@ function revealLabelKey():
 	if (platform === "win32") return "stylePresets.revealWindows";
 	return "stylePresets.revealLinux";
 }
+
+/** The id the Demo mode row answers to in the active check; never a preset file id. */
+const DEMO_MODE_ROW_ID = "openscreen-demo-mode";
 
 /** What the menu is in the middle of. Only one inline editor exists at a time. */
 type MenuMode =
@@ -184,13 +190,14 @@ export function StylePresetsMenu() {
 	const renamingId = mode.kind === "rename" ? mode.id : null;
 	const activeId = sameStylePresetLook(factory, current)
 		? FACTORY_STYLE_PRESET_ID
-		: (presets.find(
-				(preset) => preset.id !== renamingId && sameStylePresetLook(preset.appearance, current),
-			)?.id ?? null);
+		: isDemoModeLook(settings)
+			? DEMO_MODE_ROW_ID
+			: (presets.find(
+					(preset) => preset.id !== renamingId && sameStylePresetLook(preset.appearance, current),
+				)?.id ?? null);
 
-	const apply = async (appearance: StylePresetAppearance, name: string) => {
+	const applyPatch = async (patch: EditorSettingsPatch, name: string) => {
 		setOpen(false);
-		const patch = stylePresetPatch(appearance);
 		if (!(await set(patch))) return;
 		// The overlay only pushes native params on mount, and each control here pushes its own
 		// diff; a preset touches all of them at once, so it pushes the whole resulting snapshot.
@@ -200,6 +207,9 @@ export function StylePresetsMenu() {
 		}
 		toast.success(ts("stylePresets.applied", { name }));
 	};
+
+	const apply = (appearance: StylePresetAppearance, name: string) =>
+		applyPatch(stylePresetPatch(appearance), name);
 
 	const validName = (raw: string): string | null => {
 		try {
@@ -420,6 +430,7 @@ export function StylePresetsMenu() {
 	};
 
 	const factoryActive = activeId === FACTORY_STYLE_PRESET_ID;
+	const demoModeActive = activeId === DEMO_MODE_ROW_ID;
 
 	return (
 		<Popover open={open} onOpenChange={onOpenChange}>
@@ -467,6 +478,21 @@ export function StylePresetsMenu() {
 							{factoryActive ? <Check size={12} /> : null}
 						</span>
 						<span className={styles.actionMenuMain}>{ts("stylePresets.factoryName")}</span>
+						<span className={styles.actionMenuCount}>{ts("stylePresets.factoryBadge")}</span>
+					</button>
+					<button
+						type="button"
+						role="menuitemradio"
+						aria-checked={demoModeActive}
+						key={DEMO_MODE_ROW_ID}
+						data-testid="style-preset-demo-mode"
+						className={rowClass(demoModeActive)}
+						onClick={() => void applyPatch(demoModePatch(), ts("stylePresets.demoModeName"))}
+					>
+						<span className={styles.presetCheck} aria-hidden="true">
+							{demoModeActive ? <Check size={12} /> : null}
+						</span>
+						<span className={styles.actionMenuMain}>{ts("stylePresets.demoModeName")}</span>
 						<span className={styles.actionMenuCount}>{ts("stylePresets.factoryBadge")}</span>
 					</button>
 					{loading && presets.length === 0 ? (

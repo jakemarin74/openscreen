@@ -163,7 +163,8 @@
 		"nameRequired": "أدخل اسمًا",
 		"nameTaken": "يوجد إعداد مسبق بهذا الاسم بالفعل",
 		"loadFailed": "تعذّر تحميل الإعدادات المسبقة",
-		"saveFailed": "تعذّر حفظ الإعداد المسبق: {{error}}"
+		"saveFailed": "تعذّر حفظ الإعداد المسبق: {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "التسجيل",

@@ -163,7 +163,8 @@
 		"nameRequired": "Saisissez un nom",
 		"nameTaken": "Un préréglage portant ce nom existe déjà",
 		"loadFailed": "Impossible de charger les préréglages",
-		"saveFailed": "Impossible d’enregistrer le préréglage : {{error}}"
+		"saveFailed": "Impossible d’enregistrer le préréglage : {{error}}",
+		"demoModeName": "Demo mode"
 	},
 	"transcript": {
 		"laneRecording": "Enregistrement",
