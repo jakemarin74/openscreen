@@ -56,7 +56,9 @@ import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import type { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import { collectAutoZoomSuggestionsForLatestDocument } from "@/lib/ai-edition/timeline/apply-auto-zooms";
+import type { IdleAction } from "@/lib/ai-edition/timeline/apply-idle-suggestions";
 import { formatSec } from "@/lib/ai-edition/timeline/format";
+import type { IdleSuggestion } from "@/lib/ai-edition/timeline/idle-stretches";
 import {
 	newRegionDurationSec,
 	setTimelineScale,
@@ -89,8 +91,10 @@ import { nativeBridgeClient } from "@/native/client";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
 import styles from "./EditorShellV4.module.css";
+import { IdleHighlight, IdleSuggestionsButton } from "./IdleSuggestions";
 import { LayoutLane } from "./LayoutLane";
 import { LayoutPicker } from "./LayoutPicker";
+import { useIdleSuggestions } from "./useIdleSuggestions";
 
 // The AI option's prompt — sent straight to the chat agent via the prompt-bus.
 //
@@ -1775,6 +1779,28 @@ export function V4Timeline({
 			.submit(AI_ENHANCE_PROMPT, useProjectStore.getState().document?.project.id ?? null);
 	}, []);
 
+	// "Speed up dead time": idle stretches found from the cursor, the transcript and the audio.
+	const idle = useIdleSuggestions(videoSources);
+	const idleHandlers = useMemo(
+		() => ({
+			onApply: (suggestions: IdleSuggestion[], action: IdleAction) => {
+				void tl.applyIdleSuggestions(suggestions, action).then((saved) => {
+					if (!saved) return;
+					const plural = suggestions.length === 1 ? "" : "Plural";
+					const key = `idle.applied.${action === "cut" ? "cut" : "speed"}${plural}`;
+					toast.success(t(key, { count: suggestions.length }));
+				});
+			},
+			onDismiss: idle.dismiss,
+			onSeek: (sec: number) => {
+				if (canSeek && !canSeek()) return;
+				setCurrentTime(sec);
+			},
+		}),
+		[tl, t, idle.dismiss, canSeek, setCurrentTime],
+	);
+	const showIdle = showLanes && idle.suggestions.length > 0;
+
 	// Any region under the pill: a click selects the one it lands on, not always the first.
 	const isPillSelected = (p: LanePill) =>
 		p.sourceIds.some((id) => tl.selection?.id === id || tl.multiSelection.some((m) => m.id === id));
@@ -2200,6 +2226,11 @@ export function V4Timeline({
 									</div>
 								</PopoverContent>
 							</Popover>
+							<IdleSuggestionsButton
+								suggestions={idle.suggestions}
+								loading={idle.loading}
+								{...idleHandlers}
+							/>
 							<span className={styles.tlToolSep} aria-hidden />
 							{tools.map((tool) => (
 								<Fragment key={tool.id}>
@@ -2460,9 +2491,22 @@ export function V4Timeline({
 									)}
 								</div>
 								<div className={styles.tlLane} data-track-kind="speed">
+									{showIdle
+										? idle.suggestions.map((s) => (
+												<IdleHighlight
+													key={s.id}
+													suggestion={s}
+													leftPct={pctAt(s.startSec)}
+													widthPct={pctOf(s.endSec - s.startSec)}
+													{...idleHandlers}
+												/>
+											))
+										: null}
 									{renderPills(
 										speedPills,
-										t("hints.pressSpeed", { key: formatBinding(shortcuts.addSpeed, isMac) }),
+										showIdle
+											? ""
+											: t("hints.pressSpeed", { key: formatBinding(shortcuts.addSpeed, isMac) }),
 									)}
 								</div>
 								<div className={styles.tlLane} data-track-kind="trim">

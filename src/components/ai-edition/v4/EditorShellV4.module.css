@@ -2250,3 +2250,100 @@
 	border-radius: 999px;
 	background: var(--danger);
 }
+
+/* ─── SPEED UP DEAD TIME ─────────────────────────────────────────────── */
+.idleToolBtn {
+	position: relative;
+}
+.idleBadge {
+	position: absolute;
+	top: 1px;
+	right: 0;
+	min-width: 15px;
+	height: 15px;
+	padding: 0 3px;
+	border-radius: 8px;
+	background: var(--speed);
+	color: #111;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 15px;
+	text-align: center;
+}
+.idleHeader {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 6px 10px 8px;
+	font-size: 12.5px;
+	color: var(--fg-2);
+}
+.idleList {
+	max-height: 240px;
+	overflow-y: auto;
+}
+.idleRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 3px 4px 3px 10px;
+	border-radius: 8px;
+}
+.idleRow:hover {
+	background: var(--surface-2);
+}
+.idleRowTime {
+	display: flex;
+	gap: 8px;
+	border: 0;
+	background: transparent;
+	color: var(--fg-2);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	padding: 0;
+}
+.idleActions {
+	display: inline-flex;
+	gap: 2px;
+}
+.idleActionBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--fg-2);
+	font-size: 12px;
+	cursor: pointer;
+}
+.idleActionBtn:hover {
+	background: var(--surface-3);
+	color: var(--fg);
+}
+.idleApplyAll {
+	margin-top: 4px;
+	border-top: 1px solid var(--border);
+	border-radius: 0 0 8px 8px;
+}
+/* A suggested range on the speed lane: dashed and see-through, so it reads as an offer
+   rather than an edit, and sits under real pills. */
+.idleHighlight {
+	position: absolute;
+	top: 1px;
+	height: 22px;
+	min-width: 2px;
+	padding: 0;
+	border: 1px dashed var(--speed);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--speed) 16%, transparent);
+	cursor: pointer;
+	z-index: 0;
+}
+.idleHighlight:hover {
+	background: color-mix(in srgb, var(--speed) 30%, transparent);
+}

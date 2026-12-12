@@ -61,8 +61,13 @@ import {
 	storedShaderEffectValues,
 } from "../shaderEffects";
 import { appendAutoZoomSuggestions } from "../timeline/apply-auto-zooms";
+import {
+	applyIdleSuggestions as applyIdleSuggestionsToDocument,
+	type IdleAction,
+} from "../timeline/apply-idle-suggestions";
 import { hasAnyClipWithCamera } from "../timeline/camera";
 import { probeAudioDuration, probeVideoDimensions, probeVideoDuration } from "../timeline/duration";
+import type { IdleSuggestion } from "../timeline/idle-stretches";
 import {
 	type AnnotationTrackDrop,
 	annotationDropLayers,
@@ -505,6 +510,23 @@ export function useTimeline() {
 			const next = appendAutoZoomSuggestions(doc, suggestions);
 			if (!(await saveDocument(next, { history: true }))) return 0;
 			return suggestions.length;
+		},
+		[projectId, saveDocument],
+	);
+
+	// "Speed up dead time": apply idle-stretch suggestions as 4x speed regions or trims, in one
+	// save (one undo step). Read from the store like `addZoomsBulk`: the panel holds suggestions
+	// across renders, so the closure document may be older than the one on screen.
+	const applyIdleSuggestions = useCallback(
+		async (
+			suggestions: readonly Pick<IdleSuggestion, "startSec" | "endSec">[],
+			action: IdleAction,
+		) => {
+			const doc = useProjectStore.getState().document;
+			if (!doc || useProjectStore.getState().projectId !== projectId) return false;
+			const next = applyIdleSuggestionsToDocument(doc, suggestions, action);
+			if (next === doc) return false;
+			return saveDocument(next, { history: true });
 		},
 		[projectId, saveDocument],
 	);
@@ -1882,6 +1904,7 @@ export function useTimeline() {
 		clipSelection,
 		addZoom,
 		addZoomsBulk,
+		applyIdleSuggestions,
 		addTrim,
 		addAnnotation,
 		addSpeed,

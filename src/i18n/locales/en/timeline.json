@@ -136,5 +136,23 @@
 		"vertical-stack": "Top / bottom",
 		"camera-only": "Camera only",
 		"no-webcam": "Screen only"
+	},
+	"idle": {
+		"button": "Speed up dead time ({{count}} found)",
+		"searching": "Looking for dead time",
+		"title": "Speed up dead time",
+		"hint": "Pauses with no clicks, movement or speech. Playing all {{count}} at {{speed}}x saves about {{saved}}.",
+		"jumpTo": "Jump to this pause",
+		"speedUp": "{{speed}}x",
+		"cut": "Cut",
+		"dismiss": "Dismiss",
+		"applyAll": "Apply all ({{speed}}x)",
+		"highlight": "Dead time, {{duration}}",
+		"applied": {
+			"speed": "Sped up {{count}} pause",
+			"speedPlural": "Sped up {{count}} pauses",
+			"cut": "Cut {{count}} pause",
+			"cutPlural": "Cut {{count}} pauses"
+		}
 	}
 }
