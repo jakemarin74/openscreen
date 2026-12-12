@@ -107,6 +107,11 @@ export async function loadAndRegisterGlobalShortcut(onTrigger: () => void): Prom
 }
 
 let nextStepAccelerator: string | null = null;
+/**
+ * Bumped on every unregister, so a load that was still reading the shortcuts file when the take
+ * ended does not register the key after the take, where nothing would release it.
+ */
+let nextStepGeneration = 0;
 
 /**
  * Registers "Next step" for the take being recorded. Global only while recording, so the key
@@ -130,6 +135,7 @@ export function registerNextStepShortcut(
 }
 
 export function unregisterNextStepShortcut(): void {
+	nextStepGeneration++;
 	if (nextStepAccelerator) {
 		globalShortcut.unregister(nextStepAccelerator);
 		nextStepAccelerator = null;
@@ -138,12 +144,15 @@ export function unregisterNextStepShortcut(): void {
 
 /** Reads the saved Next step and Open App bindings and registers Next step for the take. */
 export async function loadAndRegisterNextStepShortcut(onTrigger: () => void): Promise<boolean> {
+	const generation = nextStepGeneration;
 	let saved: { nextStep?: ShortcutBinding; openApp?: ShortcutBinding } = {};
 	try {
 		saved = JSON.parse(await fs.readFile(SHORTCUTS_FILE, "utf-8"));
 	} catch {
 		// No saved shortcuts yet: the defaults apply.
 	}
+	// The take ended (or another one started) while the file was being read.
+	if (generation !== nextStepGeneration) return false;
 	return registerNextStepShortcut(
 		saved.nextStep ?? DEFAULT_SHORTCUTS.nextStep,
 		saved.openApp ?? DEFAULT_OPEN_APP_BINDING,
@@ -152,6 +161,7 @@ export async function loadAndRegisterNextStepShortcut(onTrigger: () => void): Pr
 }
 
 export function unregisterAllGlobalShortcuts(): void {
+	nextStepGeneration++;
 	nextStepAccelerator = null;
 	globalShortcut.unregisterAll();
 }

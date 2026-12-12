@@ -94,4 +94,12 @@ describe("registerNextStepShortcut", () => {
 		expect(await shortcuts.loadAndRegisterNextStepShortcut(() => undefined)).toBe(true);
 		expect([...registered]).toEqual(["CommandOrControl+Shift+N"]);
 	});
+
+	it("does not register when the take ends while the saved bindings are being read", async () => {
+		const shortcuts = await freshModule();
+		const pending = shortcuts.loadAndRegisterNextStepShortcut(() => undefined);
+		shortcuts.unregisterNextStepShortcut();
+		expect(await pending).toBe(false);
+		expect([...registered]).toEqual([]);
+	});
 });
