@@ -230,7 +230,11 @@ function canApplyFreshRecordingAutoZooms(document: AxcutDocument): boolean {
 	if (pendingTakeIsZoomed(document)) return false;
 	if ((document.timeline?.clips?.length ?? 0) === 0) return false;
 	if (!hasProbedDurationForPendingAsset(document)) return false;
-	return document.assets.some(isPendingFreshRecordingAsset);
+	// The take must be on the timeline. A project it is joining (Scenes) already has other
+	// clips, so a pass run before the take is placed (a `loadedmetadata` from an earlier take)
+	// would find no click on it and spend the hand-off.
+	const asset = pendingFreshRecordingAsset(document);
+	return asset !== undefined && document.timeline.clips.some((clip) => clip.assetId === asset.id);
 }
 
 /** Zooms are on the document already -- the wand ran, or a redo brought them back.
@@ -585,7 +589,9 @@ export async function importPendingRecording(
 			doc?.project.id === projectId &&
 			asset !== undefined &&
 			(target !== null || doc.timeline.clips.length === 0);
-		let where: ImportedTake = "new-project";
+		// A take meant for a project says where it went only once it is on that timeline: one
+		// left in the project's media (a switch or an edit got there first) was not "added".
+		let where: ImportedTake | null = target ? null : "new-project";
 		if (doc && asset && canPlace) {
 			const durationSec = asset.durationSec || nativeDurationSec;
 			const withDuration =
@@ -614,12 +620,12 @@ export async function importPendingRecording(
 				// The take's own auto zooms ride on this step too (`pendingFreshRecordingAutoZoomJoined`),
 				// and so does smoothing its joins: still one Ctrl+Z for the whole take.
 				const placed = placeTake(withDuration, target, clip);
-				where = placed.placement;
 				const smoothed =
 					durationSec === undefined
 						? placed.document
 						: smoothPlacedTake(placed.document, clip.id, joinSignals);
 				saved = await saveDocument(smoothed, { history: true, protectLiveEdits: true });
+				if (saved) where = placed.placement;
 			} else {
 				const seeded = insertAssetClip(withDuration, 0, clip);
 				saved = await saveDocument(seeded, { history: false, protectLiveEdits: true });
@@ -634,7 +640,7 @@ export async function importPendingRecording(
 		if (latest) {
 			await maybeSaveFreshRecordingAutoZooms(latest);
 		}
-		onImported?.(where);
+		if (where) onImported?.(where);
 		if (warning) {
 			onWarning?.(warning);
 		}

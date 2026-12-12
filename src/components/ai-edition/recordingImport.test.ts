@@ -888,6 +888,32 @@ describe("fresh-recording auto-zoom", () => {
 		expect(consumeFreshRecordingAutoZoomPending()).toBe(true);
 	});
 
+	it("keeps the pending flag while the take is not placed in a project with other clips", async () => {
+		const placed = documentWithClip();
+		const joinedPath = "C:\\recordings\\take-2.mp4";
+		const beforePlacement: AxcutDocument = {
+			...placed,
+			assets: [
+				...placed.assets,
+				{
+					id: "asset_take2",
+					kind: "video",
+					label: "take-2.mp4",
+					originalPath: joinedPath,
+					cameraTrack: null,
+					durationSec: 10,
+				},
+			],
+		};
+		markFreshRecordingAutoZoomPending(joinedPath, { joined: true });
+		const next = await applyPendingFreshRecordingAutoZooms(beforePlacement, {
+			enabled: true,
+			getTelemetry: async () => clickAt(4000, 0.5, 0.5),
+		});
+		expect(next).toBe(beforePlacement);
+		expect(consumeFreshRecordingAutoZoomPending()).toBe(true);
+	});
+
 	it("consumes the hand-off when the pointer only moves, never clicks", async () => {
 		markFreshRecordingAutoZoomPending(RECORDING_PATH);
 		const document = documentWithClip();
