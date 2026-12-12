@@ -265,6 +265,7 @@ const DECLARED: WritePath[] = [
 	// The Edit Clip dialog's Apply: source range and crop composed into ONE save (#355),
 	// where they used to be two writes that overwrote each other.
 	w("src/lib/ai-edition/store/useTimeline.ts", "applyClipEdit", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "applyIdleSuggestions", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addAnnotation", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addCameraFullscreen", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addLayoutChange", "save", "gesture"),
