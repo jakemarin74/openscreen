@@ -151,7 +151,11 @@
 		"demoModeTip": "Sets up a software demo: one window, camera and microphone on, auto-zoom on.",
 		"demoModeApplied": "Demo mode applied. Pick the window to record.",
 		"demoModeNewProjects": "Demo mode look for new projects",
-		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed."
+		"demoModeNewProjectsTip": "New projects start 16:9 with a gradient background, a round camera in the corner and a smooth, larger cursor. Existing projects are not changed.",
+		"takeDestination": "Where the take goes",
+		"addToThisProject": "Add to this project",
+		"newProject": "New project",
+		"startRecordingAddHint": "Opens the recording bar and closes this editor window. The take is added to the end of this project, before its end card."
 	},
 	"mediaStage": {
 		"openProjectFirst": "请先打开一个项目",
@@ -514,5 +518,12 @@
 	"cpuCompositor": {
 		"notice": "没有兼容的 GPU，正在使用 CPU 渲染，因此播放较慢。",
 		"exportWarning": "没有兼容的 GPU：本次导出将在 CPU 上运行，耗时会比平常长很多。"
+	},
+	"takes": {
+		"imported": {
+			"new-project": "Recording added to a new project",
+			"appended": "Take added to the end of this project",
+			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
+		}
 	}
 }

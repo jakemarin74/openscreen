@@ -133,9 +133,20 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "runLoadedMetadataWrite", "save", "automatic"),
 	// The recording hand-off builds the first clip before a user edit is possible.
 	w("src/components/ai-edition/recordingImport.ts", "importPendingRecording", "save", "automatic"),
+	// Scenes: a take recorded from an open project and placed into it (appended, or in place
+	// of a clip). The user asked for it in Record mode, and one Ctrl+Z takes it off again.
+	w("src/components/ai-edition/recordingImport.ts", "importPendingRecording", "save", "gesture"),
 	// Auto-zoom regions suggested for a freshly imported recording. `history: true`
 	// on purpose: unlike the probed duration above, this is a suggestion the user is
 	// meant to be able to undo.
+	// Except for a take that joined a project with footage (Scenes): its zooms ride on the
+	// undo step that placed the take, so one Ctrl+Z removes the take and its zooms together.
+	w(
+		"src/components/ai-edition/recordingImport.ts",
+		"writeFreshRecordingAutoZooms",
+		"save",
+		"automatic",
+	),
 	w(
 		"src/components/ai-edition/recordingImport.ts",
 		"writeFreshRecordingAutoZooms",

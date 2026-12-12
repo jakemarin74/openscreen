@@ -53,7 +53,16 @@ interface Window {
 		getSources: (opts: Electron.SourcesOptions) => Promise<ProcessedDesktopSource[]>;
 		switchToEditor: () => Promise<void>;
 		switchToHud: () => Promise<void>;
-		startNewRecording: () => Promise<{ success: boolean; error?: string }>;
+		/** Over to the recording bar. With a target, the take goes into that project
+		 *  (appended, or in place of one clip) instead of opening as a new one. */
+		startNewRecording: (
+			target?: import("../src/lib/ai-edition/document/takeTarget").TakeTarget | null,
+		) => Promise<{ success: boolean; error?: string }>;
+		/** Where the next take goes, as the editor left it before recording. */
+		getTakeTarget: () => Promise<
+			import("../src/lib/ai-edition/document/takeTarget").TakeTarget | null
+		>;
+		clearTakeTarget: () => Promise<void>;
 		openSourceSelector: () => Promise<{
 			opened: boolean;
 			reason?: string;

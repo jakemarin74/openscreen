@@ -107,7 +107,9 @@
 		"stepLabelsRemoved": "Step labels removed",
 		"noStepsMarked": "No steps in this recording",
 		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
-		"stepLabelsFailed": "Could not add step labels"
+		"stepLabelsFailed": "Could not add step labels",
+		"rerecordClip": "Re-record",
+		"rerecordClipHint": "Re-record this section: record a new take that replaces this clip"
 	},
 	"audio": {
 		"addVoiceover": "Adicionar narração",

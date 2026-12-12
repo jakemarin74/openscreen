@@ -28,7 +28,7 @@ const bridge = vi.hoisted(() => ({
 	create: vi.fn(),
 	addAsset: vi.fn(),
 	save: vi.fn(),
-	getTelemetry: vi.fn(async () => []),
+	getTelemetry: vi.fn(async (_path?: string): Promise<CursorTelemetryPoint[]> => []),
 }));
 vi.mock("@/native/client", () => ({
 	nativeBridgeClient: {
@@ -358,6 +358,181 @@ describe("what the recording import leaves on the undo stack", () => {
 			message: expect.stringContaining("Failed to save the recording timeline"),
 		});
 		expect(undo()).toBe(false);
+	});
+});
+
+// Scenes: a take recorded from an open project goes into that project, as one undo step.
+describe("a take recorded into an open project", () => {
+	const PROJECT_ID = "project_open";
+	const FIRST_PATH = "/recordings/take-1.mp4";
+	const SECOND_PATH = "/recordings/take-2.mp4";
+
+	function openProject(): AxcutDocument {
+		const doc = createEmptyDocument({ projectId: PROJECT_ID, title: "Demo" });
+		return {
+			...doc,
+			assets: [
+				{
+					id: "asset_1",
+					kind: "video",
+					label: "take-1.mp4",
+					originalPath: FIRST_PATH,
+					durationSec: 10,
+					cameraTrack: null,
+				},
+			],
+			timeline: {
+				...doc.timeline,
+				clips: [
+					{
+						id: "clip_1",
+						assetId: "asset_1",
+						sourceStartSec: 0,
+						sourceEndSec: 10,
+						timelineStartSec: 0,
+						timelineEndSec: 10,
+						wordRefs: [],
+						origin: "system",
+						reason: "",
+					},
+				],
+			},
+		};
+	}
+
+	function stubTake(
+		target: unknown,
+		screenVideoPath: string | null = SECOND_PATH,
+		cursor: "system" | "editable-overlay" = "system",
+	) {
+		const api = stubElectronApi(screenVideoPath, cursor, undefined, 5000);
+		let held = target;
+		const extra = {
+			getTakeTarget: vi.fn(async () => held),
+			clearTakeTarget: vi.fn(async () => {
+				held = null;
+			}),
+		};
+		Object.assign(window.electronAPI, extra);
+		return { ...api, ...extra };
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		consumeFreshRecordingAutoZoomPending();
+		useProjectStore.getState().clear();
+		useProjectStore.setState(realActions);
+		clearHistory();
+		useProjectStore.setState({ projectId: PROJECT_ID, document: openProject(), status: "ready" });
+		bridge.addAsset.mockImplementation(async () => {
+			const doc = useProjectStore.getState().document as AxcutDocument;
+			return {
+				success: true,
+				document: {
+					...doc,
+					assets: [
+						...doc.assets,
+						{
+							id: "asset_2",
+							kind: "video",
+							label: "take-2.mp4",
+							originalPath: SECOND_PATH,
+							cameraTrack: null,
+						},
+					],
+				},
+			};
+		});
+		bridge.save.mockImplementation(async (document: unknown) => ({ success: true, document }));
+	});
+
+	const clipsOf = () =>
+		(useProjectStore.getState().document as AxcutDocument).timeline.clips.map((c) => [
+			c.assetId,
+			c.timelineStartSec,
+			c.timelineEndSec,
+		]);
+
+	it("appends the take to the open project, and one undo takes it off", async () => {
+		const api = stubTake({ projectId: PROJECT_ID, mode: "append" });
+		const onImported = vi.fn();
+
+		await expect(importPendingRecording(undefined, onImported)).resolves.toBe(true);
+
+		expect(bridge.create).not.toHaveBeenCalled();
+		expect(onImported).toHaveBeenCalledWith("appended");
+		expect(clipsOf()).toEqual([
+			["asset_1", 0, 10],
+			["asset_2", 10, 15],
+		]);
+		expect(api.clearTakeTarget).toHaveBeenCalled();
+		expect(past).toHaveLength(1);
+
+		expect(undo()).toBe(true);
+		expect(clipsOf()).toEqual([["asset_1", 0, 10]]);
+		// The take's media stays in the project.
+		expect(useProjectStore.getState().document?.assets.map((a) => a.id)).toContain("asset_2");
+	});
+
+	it("replaces one clip in place, and one undo brings it back", async () => {
+		stubTake({ projectId: PROJECT_ID, mode: "replace", clipId: "clip_1" });
+		const onImported = vi.fn();
+
+		await importPendingRecording(undefined, onImported);
+
+		expect(onImported).toHaveBeenCalledWith("replaced");
+		expect(clipsOf()).toEqual([["asset_2", 0, 5]]);
+		expect(undo()).toBe(true);
+		expect(clipsOf()).toEqual([["asset_1", 0, 10]]);
+	});
+
+	it("leaves the project alone and forgets the target when no take came back", async () => {
+		const before = useProjectStore.getState().document;
+		const api = stubTake({ projectId: PROJECT_ID, mode: "append" }, null);
+
+		await expect(importPendingRecording()).resolves.toBe(false);
+
+		expect(useProjectStore.getState().document).toBe(before);
+		expect(bridge.addAsset).not.toHaveBeenCalled();
+		expect(api.clearTakeTarget).toHaveBeenCalled();
+		expect(past).toHaveLength(0);
+	});
+
+	it("auto-zooms the new take even when earlier takes have zooms, in the same undo step", async () => {
+		const existingZoom = {
+			id: "zoom_old",
+			startMs: 1000,
+			endMs: 3000,
+			clipId: "clip_1",
+			sourceStartSec: 1,
+			sourceEndSec: 3,
+			depth: 2,
+			focus: { cx: 0.5, cy: 0.5 },
+		};
+		const withZoom = {
+			...openProject(),
+			zoomRanges: [existingZoom],
+		} as unknown as AxcutDocument;
+		useProjectStore.setState({ document: withZoom });
+		stubTake({ projectId: PROJECT_ID, mode: "append" }, SECOND_PATH, "editable-overlay");
+		stubRecordingPrefs({ autoZoomEnabled: true });
+		bridge.getTelemetry.mockImplementation(async (path?: string) =>
+			path === SECOND_PATH ? clickAt(2000, 0.2, 0.3) : [],
+		);
+
+		await importPendingRecording();
+
+		const doc = useProjectStore.getState().document as AxcutDocument;
+		const newClipId = doc.timeline.clips[1]?.id;
+		const zoomClipIds = doc.zoomRanges.map((z) => ("clipId" in z ? z.clipId : null));
+		expect(zoomClipIds).toContain("clip_1");
+		expect(zoomClipIds).toContain(newClipId);
+		expect(past).toHaveLength(1);
+
+		expect(undo()).toBe(true);
+		const undone = useProjectStore.getState().document as AxcutDocument;
+		expect(undone.timeline.clips).toHaveLength(1);
+		expect(undone.zoomRanges.map((z) => z.id)).toEqual(["zoom_old"]);
 	});
 });
 

@@ -2,6 +2,7 @@ import {
 	Camera,
 	CameraOff,
 	ChevronDown,
+	Clapperboard,
 	FolderOpen,
 	LayoutGrid,
 	Loader2,
@@ -34,6 +35,9 @@ import { canTurnCameraOn } from "@/lib/cameraAvailability";
 import { canTurnMicrophoneOn } from "@/lib/microphoneAvailability";
 import { canRecordMicrophone, getPlatform } from "@/utils/platformUtils";
 import styles from "./EditorShellV4.module.css";
+
+/** Where the take goes when a project with footage is open (Scenes). */
+export type TakeDestination = "append" | "new";
 
 interface RecordingPrefsState {
 	micEnabled: boolean;
@@ -92,9 +96,14 @@ function normalizedRecordingPrefs(prefs: Partial<RecordingPrefsState>): Recordin
 export function RecStage({
 	onStartRecording,
 	onClose,
+	takeDestination = null,
+	onTakeDestinationChange,
 }: {
 	onStartRecording: () => void;
 	onClose?: () => void;
+	/** Null when no project with footage is open: the take then always opens as a new project. */
+	takeDestination?: TakeDestination | null;
+	onTakeDestinationChange?: (destination: TakeDestination) => void;
 }) {
 	const t = useScopedT("editor");
 	const [prefs, setPrefsState] = useState<RecordingPrefsState>(DEFAULT_PREFS);
@@ -429,6 +438,35 @@ export function RecStage({
 				</div>
 
 				<div className={styles.recPanel}>
+					{takeDestination ? (
+						<div className={styles.recRow}>
+							<div id={rowLabelId("takeDestination")} className={styles.recRowLabel}>
+								<Clapperboard size={15} />
+								{t("rec.takeDestination")}
+							</div>
+							<div
+								className={styles.recRowControl}
+								role="radiogroup"
+								aria-labelledby={rowLabelId("takeDestination")}
+								style={{ gap: 6 }}
+							>
+								{(["append", "new"] as const).map((destination) => (
+									<button
+										key={destination}
+										type="button"
+										role="radio"
+										aria-checked={takeDestination === destination}
+										data-testid={`rec-take-destination-${destination}`}
+										className={`${styles.recToggleBtn}${takeDestination === destination ? ` ${styles.on}` : ""}`}
+										onClick={() => onTakeDestinationChange?.(destination)}
+									>
+										{t(destination === "append" ? "rec.addToThisProject" : "rec.newProject")}
+									</button>
+								))}
+							</div>
+						</div>
+					) : null}
+
 					<div className={styles.recRow}>
 						<div id={rowLabelId("demoMode")} className={styles.recRowLabel}>
 							<Presentation size={15} />
@@ -756,7 +794,9 @@ export function RecStage({
 					{t("rec.startRecording")}
 				</button>
 			</div>
-			<p className={styles.recActionsHint}>{t("rec.startRecordingHint")}</p>
+			<p className={styles.recActionsHint}>
+				{t(takeDestination === "append" ? "rec.startRecordingAddHint" : "rec.startRecordingHint")}
+			</p>
 
 			{sourceModalOpen ? (
 				<SourceModal

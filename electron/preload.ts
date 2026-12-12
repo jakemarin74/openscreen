@@ -169,8 +169,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	switchToHud: () => {
 		return ipcRenderer.invoke("switch-to-hud");
 	},
-	startNewRecording: () => {
-		return ipcRenderer.invoke("start-new-recording");
+	startNewRecording: (
+		target?: import("../src/lib/ai-edition/document/takeTarget").TakeTarget | null,
+	) => {
+		return ipcRenderer.invoke("start-new-recording", target ?? null);
+	},
+	getTakeTarget: () => {
+		return ipcRenderer.invoke("take-target:get");
+	},
+	clearTakeTarget: () => {
+		return ipcRenderer.invoke("take-target:clear");
 	},
 	openSourceSelector: () => {
 		return ipcRenderer.invoke("open-source-selector");

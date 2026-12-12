@@ -10,6 +10,7 @@ import {
 } from "@/lib/ai-edition/document/audioTracks";
 import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
 import { createId } from "@/lib/ai-edition/document/ids";
+import type { TakeTarget } from "@/lib/ai-edition/document/takeTarget";
 import {
 	documentAfterProbedDuration,
 	PLACEHOLDER_DURATION_SEC,
@@ -86,7 +87,7 @@ import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
-import { RecStage } from "./v4/RecStage";
+import { RecStage, type TakeDestination } from "./v4/RecStage";
 import { V4Timeline } from "./v4/V4Timeline";
 
 interface SeekTarget {
@@ -421,6 +422,8 @@ export function NewEditorShell() {
 	const visibleClips = useMemo(() => (document ? resolveVisibleClips(document) : []), [document]);
 	const hasProject = Boolean(document);
 	const hasAsset = projectId !== null && (document?.assets.length ?? 0) > 0;
+	// A project with clips on its timeline is one a new take can join.
+	const hasProjectFootage = projectId !== null && (document?.timeline.clips.length ?? 0) > 0;
 	const project = document?.project
 		? {
 				id: document.project.id,
@@ -449,8 +452,12 @@ export function NewEditorShell() {
 		void (async () => {
 			if (!window.electronAPI) return;
 			try {
-				if (await importPendingRecording((warning) => toast.warning(warning))) {
-					toast.success("Recording added to a new project");
+				if (
+					await importPendingRecording(
+						(warning) => toast.warning(warning),
+						(where) => toast.success(te(`takes.imported.${where}`)),
+					)
+				) {
 					return;
 				}
 			} catch (err) {
@@ -487,7 +494,7 @@ export function NewEditorShell() {
 				console.warn("[editor] auto-load failed", e);
 			}
 		})();
-	}, [loadProject]);
+	}, [loadProject, te]);
 
 	// Warn on close when dirty
 	useEffect(() => {
@@ -1041,7 +1048,7 @@ export function NewEditorShell() {
 		(choice: UnsavedChoice) => {
 			if (!unsavedPrompt) return;
 			const prompt = unsavedPrompt;
-			const { action, resolve } = unsavedPrompt;
+			const { resolve } = unsavedPrompt;
 			const settle = (result: UnsavedChoice) => {
 				if (unsavedPromptRef.current === prompt) unsavedPromptRef.current = null;
 				resolve(result);
@@ -1067,25 +1074,44 @@ export function NewEditorShell() {
 					}
 				}
 				if (unsavedPromptRef.current !== prompt) return;
-				if (action === "record") {
-					void window.electronAPI?.startNewRecording?.().catch((err) => {
-						console.warn("[editor] failed to start a new recording:", err);
-					});
-				}
+				// A "record" prompt starts nothing here: `startTake` does once this settles,
+				// with the take's target. Starting it twice sent the second start without one.
 				settle(choice);
 			})();
 		},
 		[saveDocument, unsavedPrompt],
 	);
 
-	const handleNewRecording = useCallback(async () => {
-		const choice = await promptUnsaved("record");
-		if (choice !== "cancel") {
-			void window.electronAPI?.startNewRecording?.().catch((err) => {
+	// Scenes: a take recorded while a project is open goes into it by default (appended before
+	// its end card), or opens as a new project when the Record panel says so.
+	const [takeDestination, setTakeDestination] = useState<TakeDestination>("append");
+	const startTake = useCallback(
+		async (target: TakeTarget | null) => {
+			const choice = await promptUnsaved("record");
+			if (choice === "cancel") return;
+			void window.electronAPI?.startNewRecording?.(target).catch((err) => {
 				console.warn("[editor] failed to start a new recording:", err);
 			});
-		}
-	}, [promptUnsaved]);
+		},
+		[promptUnsaved],
+	);
+	const handleNewRecording = useCallback(async () => {
+		const open = useProjectStore.getState().document;
+		await startTake(
+			open && open.timeline.clips.length > 0 && takeDestination === "append"
+				? { projectId: open.project.id, mode: "append" }
+				: null,
+		);
+	}, [startTake, takeDestination]);
+	// "Re-record" on a clip: straight to the recording bar; the take replaces that clip.
+	const handleRerecordClip = useCallback(
+		async (clipId: string) => {
+			const openProjectId = useProjectStore.getState().document?.project.id;
+			if (!openProjectId) return;
+			await startTake({ projectId: openProjectId, mode: "replace", clipId });
+		},
+		[startTake],
+	);
 
 	const handleExport = useCallback(() => {
 		if (!hasAsset) {
@@ -1885,6 +1911,8 @@ export function NewEditorShell() {
 					) : (
 						<RecStage
 							onStartRecording={() => void handleNewRecording()}
+							takeDestination={hasProjectFootage ? takeDestination : null}
+							onTakeDestinationChange={setTakeDestination}
 							onClose={() => setMode("edit")}
 						/>
 					)}
@@ -1924,6 +1952,7 @@ export function NewEditorShell() {
 						onTogglePlay={togglePlay}
 						onAddVoiceover={openVoiceoverFlow}
 						onEditClip={setEditClipTarget}
+						onRerecordClip={(clipId) => void handleRerecordClip(clipId)}
 						onOpenBrandCard={setBrandCardKind}
 						onOpenBrandKit={() => setBrandKitOpen(true)}
 					/>

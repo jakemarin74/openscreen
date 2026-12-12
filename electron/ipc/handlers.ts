@@ -21,6 +21,7 @@ import {
 import { z } from "zod";
 import { DEFAULT_WEBCAM_QUALITY, type WebcamQualityId } from "../../src/hooks/webcamCaptureTarget";
 import { demoModeLegacyEditor } from "../../src/lib/ai-edition/demoMode";
+import { normalizeTakeTarget, type TakeTarget } from "../../src/lib/ai-edition/document/takeTarget";
 import {
 	type AxcutDocument,
 	isAxcutDocumentFile,
@@ -735,6 +736,11 @@ let lastEnumeratedSources = new Map<string, DesktopCapturerSource>();
 const selectSourceGeneration = { value: 0 };
 let currentProjectPath: string | null = null;
 let currentRecordingSession: RecordingSession | null = null;
+// Scenes: the project (and clip) the next take belongs to, as the editor left it when it
+// handed over to the HUD. In memory only, so a relaunch never sends a take somewhere old.
+// Kept through a cancelled take (a retry from the HUD still belongs there); the editor clears
+// it when it opens, take or no take.
+let pendingTakeTarget: TakeTarget | null = null;
 
 // Durable source of truth for the mic/camera/system-audio/cursor/source
 // choices a user makes in the editor's Rec-mode stage, so the HUD window's
@@ -2678,8 +2684,9 @@ export function registerIpcHandlers(
 	});
 
 	/** The editor's Record button: over to the HUD, which starts the take by itself. */
-	function startNewRecording() {
+	function startNewRecording(target: unknown = null) {
 		assertWindowsUpdateIdle();
+		pendingTakeTarget = normalizeTakeTarget(target);
 		_switchToHud?.();
 		const hudWindow = getMainWindow();
 		if (hudWindow && !hudWindow.isDestroyed()) {
@@ -2691,9 +2698,13 @@ export function registerIpcHandlers(
 			}
 		}
 	}
-	ipcMain.handle("start-new-recording", () => {
-		startNewRecording();
+	ipcMain.handle("start-new-recording", (_, target?: unknown) => {
+		startNewRecording(target);
 		return { success: true };
+	});
+	ipcMain.handle("take-target:get", () => pendingTakeTarget);
+	ipcMain.handle("take-target:clear", () => {
+		pendingTakeTarget = null;
 	});
 
 	// Counts the countdowns that showed the overlay, so a Linux hide still waiting on its cleared
@@ -5687,7 +5698,7 @@ export function registerIpcHandlers(
 		isRecording: () => appRecording,
 		editorHasUnsavedChanges: () => editorHasUnsavedChanges?.() ?? false,
 		prepare: pointHudAtTake,
-		startTake: startNewRecording,
+		startTake: () => startNewRecording(),
 		stopTake: () => {
 			const hudWindow = getMainWindow();
 			if (hudWindow && !hudWindow.isDestroyed()) {
