@@ -246,6 +246,11 @@ export function buildIdleSuggestions(options: {
 	signalsByAssetId: ReadonlyMap<string, IdleSignals>;
 	trims?: readonly AxcutTrimRange[];
 	speedRegions?: readonly ExistingSpeedSpan[];
+	/**
+	 * Clips never to suggest on: title and end cards. A card is a still with no audio track and
+	 * no cursor, which reads as one long idle stretch, yet it is meant to be watched.
+	 */
+	skipClipIds?: ReadonlySet<string>;
 	minIdleSec?: number;
 	padSec?: number;
 }): IdleSuggestion[] {
@@ -254,6 +259,7 @@ export function buildIdleSuggestions(options: {
 		signalsByAssetId,
 		trims = [],
 		speedRegions = [],
+		skipClipIds,
 		minIdleSec = IDLE_MIN_SEC,
 		padSec = IDLE_EDGE_PAD_SEC,
 	} = options;
@@ -262,6 +268,7 @@ export function buildIdleSuggestions(options: {
 		.map((r) => ({ startSec: r.startMs / 1000, endSec: r.endMs / 1000 }));
 	const out: IdleSuggestion[] = [];
 	for (const clip of clips) {
+		if (skipClipIds?.has(clip.id)) continue;
 		const signals = signalsByAssetId.get(clip.assetId);
 		if (!signals || !hasIdleSignal(signals)) continue;
 		const srcStart = clip.sourceStartSec;

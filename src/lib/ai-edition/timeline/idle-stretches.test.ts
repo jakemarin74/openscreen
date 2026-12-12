@@ -284,6 +284,20 @@ describe("buildIdleSuggestions", () => {
 		expect(out.map((s) => [s.startSec, s.endSec, s.clipId])).toEqual([[2.5, 11.5, "c1"]]);
 	});
 
+	it("never suggests on a skipped clip (a title or end card: a silent still)", () => {
+		const silentStill = signals({ peaks: new Float32Array(0), durationSec: 20 });
+		expect(buildIdleSuggestions({ clips: [clip()], signalsByAssetId: silentStill })).not.toEqual(
+			[],
+		);
+		expect(
+			buildIdleSuggestions({
+				clips: [clip()],
+				signalsByAssetId: silentStill,
+				skipClipIds: new Set(["c1"]),
+			}),
+		).toEqual([]);
+	});
+
 	it("needs every signal quiet: speech inside a cursor-idle stretch breaks it", () => {
 		const out = buildIdleSuggestions({
 			clips: [clip()],

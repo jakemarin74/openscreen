@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
 import { loadAudioPeaks } from "@/hooks/useAudioPeaks";
+import { brandCardClipIds } from "@/lib/ai-edition/document/brandCardIds";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { speedSpansOf } from "@/lib/ai-edition/timeline/apply-idle-suggestions";
@@ -149,6 +150,7 @@ export function useIdleSuggestions(videoSources: readonly VideoSource[]) {
 			signalsByAssetId,
 			trims: document.timeline.trimRanges,
 			speedRegions: speedSpansOf(document),
+			skipClipIds: brandCardClipIds(document),
 		});
 	}, [document, signals]);
 
