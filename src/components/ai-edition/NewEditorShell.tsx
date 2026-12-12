@@ -8,6 +8,7 @@ import {
 	AUDIO_ROW_EXPANSION_PX,
 	computeAudioRowCount,
 } from "@/lib/ai-edition/document/audioTracks";
+import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
 import { createId } from "@/lib/ai-edition/document/ids";
 import {
 	documentAfterProbedDuration,
@@ -59,6 +60,8 @@ import { nativeBridgeClient } from "@/native";
 import type { AiEditionProjectSummary, AiEditionRecordingsDisposal } from "@/native/contracts";
 import { resolveVisibleClips } from "@/native/sceneDescription";
 import { useNativePlaybackSync } from "@/native/useNativePlaybackSync";
+import { BrandCardDialog } from "./brandCards/BrandCardDialog";
+import { BrandKitDialog } from "./brandCards/BrandKitDialog";
 import { ExportDialog } from "./ExportDialog";
 import { importProjectFile } from "./importProjectFile";
 import { insertionsEnabled } from "./insertionsEnabled";
@@ -311,6 +314,8 @@ export function NewEditorShell() {
 	// preview, transport — twice per dialog interaction. Whether a dialog is open is a question
 	// for `isModalOpen`, which answers for every modal rather than for this context's one.
 	const { openDialog } = useEditorDialogActions();
+	const [brandKitOpen, setBrandKitOpen] = useState(false);
+	const [brandCardKind, setBrandCardKind] = useState<BrandCardKind | null>(null);
 	// Transcription is local and every transcript-driven feature (Smart cuts,
 	// captions, the transcript pane) needs one, so the editor produces them by
 	// itself instead of waiting for the user to find the button. This hook is
@@ -1758,6 +1763,7 @@ export function NewEditorShell() {
 					renameProject: handleRenameProject,
 					toggleChat: () => setChatOpen((v) => !v),
 					openProviderSettings: () => openDialog("providers"),
+					openBrandKit: () => setBrandKitOpen(true),
 					showAbout: handleShowAbout,
 					checkForUpdates: handleCheckForUpdates,
 					undo: runUndo,
@@ -1918,11 +1924,19 @@ export function NewEditorShell() {
 						onTogglePlay={togglePlay}
 						onAddVoiceover={openVoiceoverFlow}
 						onEditClip={setEditClipTarget}
+						onOpenBrandCard={setBrandCardKind}
+						onOpenBrandKit={() => setBrandKitOpen(true)}
 					/>
 				</div>
 			) : null}
 
 			{/* Modals */}
+			<BrandCardDialog
+				kind={brandCardKind}
+				onClose={() => setBrandCardKind(null)}
+				onOpenBrandKit={() => setBrandKitOpen(true)}
+			/>
+			<BrandKitDialog open={brandKitOpen} onClose={() => setBrandKitOpen(false)} />
 			<OpenProjectModal
 				open={openProjectOpen}
 				onClose={() => setOpenProjectOpen(false)}

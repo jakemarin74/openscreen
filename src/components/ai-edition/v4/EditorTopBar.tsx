@@ -10,6 +10,7 @@ import {
 	Languages,
 	LifeBuoy,
 	Moon,
+	Palette,
 	PanelLeft,
 	Redo2,
 	RefreshCw,
@@ -44,6 +45,8 @@ export interface TopBarActions {
 	renameProject: (title: string) => void;
 	toggleChat: () => void;
 	openProviderSettings: () => void;
+	/** The brand kit title and end cards are made from. Optional: not every host offers it. */
+	openBrandKit?: () => void;
 	showAbout: () => void;
 	checkForUpdates: () => void;
 	undo: () => void;
@@ -309,6 +312,7 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 	const tCommon = useScopedT("common");
 	const tEditor = useScopedT("editor");
 	const tShortcuts = useScopedT("shortcuts");
+	const tTimeline = useScopedT("timeline");
 	const { theme, toggle: toggleTheme } = useTheme();
 	const { locale, setLocale } = useI18n();
 	const [open, setOpen] = useState(false);
@@ -476,6 +480,17 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 						<Sparkles size={15} />
 						{tEditor("providerSettings.title")}
 					</button>
+					{actions.openBrandKit ? (
+						<button
+							type="button"
+							role="menuitem"
+							className={styles.appMenuRow}
+							onClick={run(actions.openBrandKit)}
+						>
+							<Palette size={15} />
+							{tTimeline("brandCards.kitTitle")}
+						</button>
+					) : null}
 					<button
 						type="button"
 						role="menuitem"

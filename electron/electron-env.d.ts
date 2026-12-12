@@ -356,6 +356,11 @@ interface Window {
 		}>;
 		// Persist an in-editor voiceover take (raw MediaRecorder bytes) under the
 		// recordings dir, so it outlives the session like every other asset.
+		// Turn a rendered title/end card PNG into a still clip in the recordings dir.
+		makeBrandCardStill?: (
+			data: ArrayBuffer,
+			holdSec: number,
+		) => Promise<{ success: boolean; path?: string; message?: string }>;
 		saveRecordedVoiceover: (data: ArrayBuffer) => Promise<{
 			success: boolean;
 			path?: string;

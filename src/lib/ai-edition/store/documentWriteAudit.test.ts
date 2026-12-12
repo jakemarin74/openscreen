@@ -172,6 +172,10 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "unsubSaveBeforeClose", "save", "gesture"),
 	// Changing a passage from the Layout pane is an explicit edit.
 	w("src/components/ai-edition/RightPanes.tsx", "LayoutPane", "save", "gesture"),
+	// Adding, editing or removing a title/end card from its dialog: one undo step each.
+	w("src/components/ai-edition/brandCards/useBrandCards.ts", "addCard", "save", "gesture"),
+	w("src/components/ai-edition/brandCards/useBrandCards.ts", "removeCard", "save", "gesture"),
+	w("src/components/ai-edition/brandCards/useBrandCards.ts", "updateCard", "save", "gesture"),
 	// Drag previews and rollbacks never record; only release commits the gesture.
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "cancel", "set", "automatic"),
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "finish", "save", "gesture"),

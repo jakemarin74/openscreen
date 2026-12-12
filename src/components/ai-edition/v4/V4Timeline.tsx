@@ -45,6 +45,7 @@ import {
 	packAudioTrackRows,
 	slipAudioOffsetMs,
 } from "@/lib/ai-edition/document/audioTracks";
+import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
 import { createId } from "@/lib/ai-edition/document/ids";
 import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
 import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
@@ -88,6 +89,7 @@ import {
 } from "@/lib/ai-edition/timeline/zoom-transitions";
 import { formatBinding } from "@/lib/shortcuts";
 import { nativeBridgeClient } from "@/native/client";
+import { BrandCardsMenu } from "../brandCards/BrandCardsMenu";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
 import styles from "./EditorShellV4.module.css";
@@ -661,6 +663,8 @@ export function V4Timeline({
 	onEditClip,
 	onAddVoiceover,
 	onAnnotationRowCountChange,
+	onOpenBrandCard,
+	onOpenBrandKit,
 }: {
 	tl: TimelineApi;
 	setCurrentTime: (sec: number) => void;
@@ -681,6 +685,9 @@ export function V4Timeline({
 	onAddVoiceover: () => void;
 	/** Exact rendered annotation row count, including the current drag preview. */
 	onAnnotationRowCountChange?: (rowCount: number) => void;
+	/** Opens the add/edit dialog of the title or end card. Shell-level, like the clip editor. */
+	onOpenBrandCard?: (kind: BrandCardKind) => void;
+	onOpenBrandKit?: () => void;
 }) {
 	const t = useScopedT("timeline");
 	const ts = useScopedT("settings");
@@ -2327,6 +2334,9 @@ export function V4Timeline({
 									) : null}
 								</Fragment>
 							))}
+							{onOpenBrandCard && onOpenBrandKit ? (
+								<BrandCardsMenu onOpenCard={onOpenBrandCard} onOpenBrandKit={onOpenBrandKit} />
+							) : null}
 							<Tooltip
 								content={t("buttons.addZoom")}
 								shortcut={formatBinding(shortcuts.addZoom, isMac)}

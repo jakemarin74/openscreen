@@ -1,4 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
@@ -113,7 +114,10 @@ import {
 	ensureStillClip,
 	IMAGE_EXTENSIONS,
 	isImagePath,
+	MAX_HOLD_SEC,
+	MIN_HOLD_SEC,
 	probeImageSize,
+	STILLS_DIR,
 } from "../media/stillClip";
 import { showOpenDialogOver, showSaveDialogOver } from "../messageBox";
 import {
@@ -242,6 +246,8 @@ const WINDOWS_SOFTWARE_ENCODER_ADAPTERS_FILE = path.join(
 // See the save-recorded-voiceover handler: an upper bound on renderer-supplied
 // bytes written to disk, well past any plausible take.
 const MAX_RECORDED_VOICEOVER_BYTES = 512 * 1024 * 1024;
+// A brand card's background is a flat PNG the renderer draws: a few KB, never near this.
+const MAX_BRAND_CARD_PNG_BYTES = 16 * 1024 * 1024;
 // The bundled click-sound samples, staged for the compositor, which reads audio by path and not
 // by renderer URL. These are the only names the staging handler accepts, and they match
 // HIT_FILES in src/lib/ai-edition/clickSound.ts.
@@ -4788,6 +4794,39 @@ export function registerIpcHandlers(
 	// In-editor voiceover recording: the renderer hands over the raw MediaRecorder
 	// blob (webm/opus) and gets back the path it landed at, under the recordings
 	// dir so it lives with the project's other media and survives relaunches.
+	// A title or end card's clip: the PNG the renderer drew, turned into a still clip the same
+	// way an imported image is. Named by its bytes, so the same card twice reuses one file.
+	ipcMain.handle("make-brand-card-still", async (_event, data: ArrayBuffer, holdSec: number) => {
+		try {
+			if (!(data instanceof ArrayBuffer) || data.byteLength === 0) {
+				return { success: false, message: "Empty image" };
+			}
+			if (data.byteLength > MAX_BRAND_CARD_PNG_BYTES) {
+				return { success: false, message: "Image too large" };
+			}
+			const bytes = Buffer.from(data);
+			if (bytes.subarray(1, 4).toString("ascii") !== "PNG") {
+				return { success: false, message: "Not a PNG image" };
+			}
+			const hold = Math.min(
+				MAX_HOLD_SEC,
+				Math.max(MIN_HOLD_SEC, Number.isFinite(holdSec) ? holdSec : DEFAULT_HOLD_SEC),
+			);
+			const dir = path.join(RECORDINGS_DIR, STILLS_DIR, "cards");
+			await fs.mkdir(dir, { recursive: true });
+			const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+			const imagePath = path.join(dir, `card-${hash}.png`);
+			// Written once: rewriting it would change its mtime and so the still's name.
+			if (!(await fs.stat(imagePath).catch(() => null))) await fs.writeFile(imagePath, bytes);
+			const still = await ensureStillClip(imagePath, hold, RECORDINGS_DIR);
+			approveFilePath(still.path);
+			return { success: true, path: still.path };
+		} catch (error) {
+			console.error("Failed to make brand card still:", error);
+			return { success: false, message: String(error) };
+		}
+	});
+
 	ipcMain.handle("save-recorded-voiceover", async (_event, data: ArrayBuffer) => {
 		try {
 			if (!(data instanceof ArrayBuffer) || data.byteLength === 0) {

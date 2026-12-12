@@ -10,12 +10,12 @@
 		"addCameraFullscreen": "تغییر چیدمان از این نقطه"
 	},
 	"hints": {
-		"pressZoom": "\u2067برای افزودن بزرگ‌نمایی، {{key}} را بزنید\u2069",
-		"pressTrim": "\u2067برای افزودن برش، {{key}} را بزنید\u2069",
-		"pressAnnotation": "\u2067برای افزودن نشانه، {{key}} را بزنید\u2069",
-		"pressAudio": "\u2067برای افزودن صدا {{audioKey}} و برای ضبط گویندگی {{voiceoverKey}} را بزنید\u2069",
-		"pressSpeed": "\u2067برای افزودن تغییر سرعت، {{key}} را بزنید\u2069",
-		"pressCameraFullscreen": "\u2067برای افزودن بخش دوربین تمام‌صفحه، {{key}} را بزنید\u2069"
+		"pressZoom": "⁧برای افزودن بزرگ‌نمایی، {{key}} را بزنید⁩",
+		"pressTrim": "⁧برای افزودن برش، {{key}} را بزنید⁩",
+		"pressAnnotation": "⁧برای افزودن نشانه، {{key}} را بزنید⁩",
+		"pressAudio": "⁧برای افزودن صدا {{audioKey}} و برای ضبط گویندگی {{voiceoverKey}} را بزنید⁩",
+		"pressSpeed": "⁧برای افزودن تغییر سرعت، {{key}} را بزنید⁩",
+		"pressCameraFullscreen": "⁧برای افزودن بخش دوربین تمام‌صفحه، {{key}} را بزنید⁩"
 	},
 	"labels": {
 		"pan": "پیمایش",
@@ -154,5 +154,42 @@
 			"cut": "Cut {{count}} pause",
 			"cutPlural": "Cut {{count}} pauses"
 		}
+	},
+	"brandCards": {
+		"menu": "Title and end cards",
+		"titleCard": "Title card",
+		"endCard": "End card",
+		"titleCardHint": "Logo and title before the recording",
+		"endCardHint": "Call to action after the recording",
+		"addCard": "Add {{card}}",
+		"editCard": "Edit {{card}}",
+		"add": "Add",
+		"remove": "Remove card",
+		"added": "{{card}} added",
+		"updated": "{{card}} updated",
+		"removed": "{{card}} removed",
+		"failed": "Could not make the card",
+		"cardDescription": "Colors and logo come from your brand kit.",
+		"title": "Title",
+		"subtitle": "Subtitle (optional)",
+		"subtitlePlaceholder": "A short line under the title",
+		"duration": "Length (seconds)",
+		"kitTitle": "Brand kit",
+		"kitHint": "Logo, colors and text for cards",
+		"kitDescription": "Used for every title and end card you add, in any project.",
+		"logo": "Logo",
+		"chooseLogo": "Choose image",
+		"changeLogo": "Change",
+		"removeLogo": "Remove",
+		"logoTooLarge": "That logo is too large to store. Try a smaller image.",
+		"logoUnreadable": "That file could not be read as an image.",
+		"primaryColor": "Background color",
+		"secondaryColor": "Accent color",
+		"website": "Website",
+		"websitePlaceholder": "example.com",
+		"callToAction": "Call to action",
+		"callToActionPlaceholder": "Book a demo at example.com",
+		"kitSaved": "Brand kit saved",
+		"kitNotSaved": "Could not save the brand kit"
 	}
 }
