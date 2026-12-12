@@ -30,6 +30,7 @@ import {
 import type { AxcutAsset, AxcutClip, AxcutDocument } from "../schema";
 import { getEditorSettings } from "../store/editorSettings";
 import { assetCameraSource } from "../timeline/camera";
+import { footageClips } from "./brandCardIds";
 
 export interface Dims {
 	width: number;
@@ -123,7 +124,7 @@ export function collectEffectiveClipDims(
 ): Dims[] {
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
 	const dims: Dims[] = [];
-	for (const clip of document.timeline.clips) {
+	for (const clip of footageClips(document)) {
 		const effective = clipEffectiveDims(clip, assetById, probedAssetDims);
 		if (effective) dims.push(effective);
 	}
@@ -138,7 +139,7 @@ export function collectUsedAssetDims(
 	document: AxcutDocument,
 	probedAssetDims: Record<string, Dims> = {},
 ): Dims[] {
-	const usedAssetIds = new Set(document.timeline.clips.map((c) => c.assetId));
+	const usedAssetIds = new Set(footageClips(document).map((c) => c.assetId));
 	const dimsOf = (a: AxcutDocument["assets"][number]): Dims => ({
 		width: a.video?.width || probedAssetDims[a.id]?.width || 0,
 		height: a.video?.height || probedAssetDims[a.id]?.height || 0,
@@ -207,7 +208,7 @@ export function isAutoFormatAvailable(
 	const { webcamLayoutPreset } = getEditorSettings(document);
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
 	const compositions = new Set<string>();
-	for (const clip of document.timeline.clips) {
+	for (const clip of footageClips(document)) {
 		const dims = clipEffectiveDims(clip, assetById, probedAssetDims);
 		if (!dims) continue;
 		const layout = clipLayoutPreset(clip, document.assets, webcamLayoutPreset);
@@ -237,7 +238,7 @@ export function formatFillAvailability(
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
 	const shapes = new Set<string>();
 	let blockLayout = false;
-	for (const clip of document.timeline.clips) {
+	for (const clip of footageClips(document)) {
 		const dims = clipEffectiveDims(clip, assetById, probedAssetDims);
 		if (!dims) continue;
 		shapes.add(toAspectRatioToken(dims.width, dims.height) ?? "");
@@ -277,7 +278,7 @@ function firstClip(
 ): { clip: AxcutClip; dims: Dims } | null {
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
 	let first: { clip: AxcutClip; dims: Dims } | null = null;
-	for (const clip of document.timeline.clips) {
+	for (const clip of footageClips(document)) {
 		const dims = clipEffectiveDims(clip, assetById, probedAssetDims);
 		if (dims && (!first || clip.timelineStartSec < first.clip.timelineStartSec)) {
 			first = { clip, dims };
@@ -333,7 +334,7 @@ export function collectNativeFormats(
 	const assetById = new Map(document.assets.map((a) => [a.id, a]));
 	const byToken = new Map<string, NativeFormat>();
 
-	for (const clip of document.timeline.clips) {
+	for (const clip of footageClips(document)) {
 		const effective = clipEffectiveDims(clip, assetById, probedAssetDims);
 		if (!effective) continue;
 		const { width, height } = effective;

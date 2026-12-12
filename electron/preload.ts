@@ -415,6 +415,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	openAudioFilePicker: () => {
 		return ipcRenderer.invoke("open-audio-file-picker");
 	},
+	makeBrandCardStill: (data: ArrayBuffer, holdSec: number) => {
+		return ipcRenderer.invoke("make-brand-card-still", data, holdSec);
+	},
 	saveRecordedVoiceover: (data: ArrayBuffer) => {
 		return ipcRenderer.invoke("save-recorded-voiceover", data);
 	},
