@@ -2639,6 +2639,9 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	}, [getRecordingDurationMs, paused, recording]);
 
 	const cancelRecording = () => {
+		// A cancelled take must not send a later, unrelated recording into the project it
+		// was meant for: forget where it was going. Restart does not come through here.
+		void window.electronAPI?.clearTakeTarget?.();
 		if (nativeWindowsRecording.current) {
 			const activeRecordingId = recordingId.current;
 			discardRecordingId.current = activeRecordingId;
