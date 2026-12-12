@@ -109,7 +109,16 @@
 		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
 		"stepLabelsFailed": "Could not add step labels",
 		"rerecordClip": "Re-record",
-		"rerecordClipHint": "Re-record this section: record a new take that replaces this clip"
+		"rerecordClipHint": "Re-record this section: record a new take that replaces this clip",
+		"smoothJoins": "Smooth joins",
+		"smoothJoinsHint": "Trim the silence where takes meet",
+		"smoothJoinsAuto": "Smooth joins automatically",
+		"smoothJoinsAutoHint": "When a new take is added",
+		"smoothedJoin": "Smoothed {{count}} join",
+		"smoothedJoinsPlural": "Smoothed {{count}} joins",
+		"noJoinsToSmooth": "No joins to smooth",
+		"noJoinsToSmoothDescription": "Every join between takes already has a natural pause, or there is only one take.",
+		"smoothJoinsFailed": "Could not smooth joins"
 	},
 	"audio": {
 		"addVoiceover": "添加配音",
