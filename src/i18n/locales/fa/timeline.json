@@ -96,7 +96,18 @@
 		"smartCutsNoSpeech": "گفتاری تشخیص داده نشد",
 		"smartCutsFailed": "تبدیل گفتار به متن ناموفق بود. از بخش رسانه دوباره امتحان کنید",
 		"addAudioTooltip": "افزودن صدا",
-		"addedWord": "واژهٔ «{{word}}» اضافه شد و صدایی ندارد"
+		"addedWord": "واژهٔ «{{word}}» اضافه شد و صدایی ندارد",
+		"showStepLabels": "Show step labels",
+		"showStepLabelsHint": "A label for each step you marked while recording",
+		"hideStepLabels": "Hide step labels",
+		"hideStepLabelsHint": "Remove the step labels",
+		"stepLabelPrefix": "Step {{number}}",
+		"addedStepLabel": "Added {{count}} step label",
+		"addedStepLabelsPlural": "Added {{count}} step labels",
+		"stepLabelsRemoved": "Step labels removed",
+		"noStepsMarked": "No steps in this recording",
+		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
+		"stepLabelsFailed": "Could not add step labels"
 	},
 	"audio": {
 		"addVoiceover": "افزودن گویندگی",

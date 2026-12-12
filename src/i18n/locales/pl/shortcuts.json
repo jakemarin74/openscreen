@@ -27,7 +27,8 @@
 		"deleteSelected": "Usuń zaznaczone",
 		"playPause": "Odtwórz / Wstrzymaj",
 		"copySelected": "Kopiuj zaznaczone",
-		"paste": "Wklej"
+		"paste": "Wklej",
+		"nextStep": "Next Step (while recording)"
 	},
 	"fixedActions": {
 		"undo": "Cofnij",

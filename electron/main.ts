@@ -45,8 +45,10 @@ import { buildEditMenuSubmenu, type EditorUndoRedoChannel, routeEditorUndoRedo }
 import {
 	isGlobalShortcutAvailable,
 	loadAndRegisterGlobalShortcut,
+	loadAndRegisterNextStepShortcut,
 	registerOpenAppShortcut,
 	unregisterAllGlobalShortcuts,
+	unregisterNextStepShortcut,
 } from "./globalShortcut";
 import { mainT, setMainLocale } from "./i18n";
 import {
@@ -1570,8 +1572,22 @@ appReady?.then(async () => {
 		(recording: boolean, sourceName: string, preparing = false) => {
 			selectedSourceName = sourceName;
 			recordingStartPending = recording && preparing;
+			const wasRecording = isRecording;
 			isRecording = recording && !preparing;
 			setDisplaySleepBlocked(recording);
+			// "Next step" is global for the take only; the HUD stamps each press with its clock.
+			if (isRecording && !wasRecording) {
+				void loadAndRegisterNextStepShortcut(() => {
+					for (const window of BrowserWindow.getAllWindows()) {
+						if (!window.isDestroyed()) window.webContents.send("recording-next-step");
+					}
+				});
+			} else if (!isRecording && wasRecording) {
+				unregisterNextStepShortcut();
+				if (notesWindow && !notesWindow.isDestroyed()) {
+					notesWindow.webContents.send("recording-step-changed", null);
+				}
+			}
 			if (!tray) createTray();
 			updateTrayMenu(isRecording);
 			// `canOfferUpdateCheck()` now answers "not mid-take" too, and the app/Help menus are

@@ -96,7 +96,18 @@
 		"smartCutsNoSpeech": "音声が検出されませんでした",
 		"smartCutsFailed": "文字起こしに失敗しました — メディアから再試行してください",
 		"addAudioTooltip": "音声を追加",
-		"addedWord": "追加した単語:「{{word}}」— 音声はありません"
+		"addedWord": "追加した単語:「{{word}}」— 音声はありません",
+		"showStepLabels": "Show step labels",
+		"showStepLabelsHint": "A label for each step you marked while recording",
+		"hideStepLabels": "Hide step labels",
+		"hideStepLabelsHint": "Remove the step labels",
+		"stepLabelPrefix": "Step {{number}}",
+		"addedStepLabel": "Added {{count}} step label",
+		"addedStepLabelsPlural": "Added {{count}} step labels",
+		"stepLabelsRemoved": "Step labels removed",
+		"noStepsMarked": "No steps in this recording",
+		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
+		"stepLabelsFailed": "Could not add step labels"
 	},
 	"audio": {
 		"addVoiceover": "ナレーションを追加",

@@ -27,7 +27,8 @@
 		"deleteSelected": "حذف موارد انتخاب‌شده",
 		"playPause": "پخش / مکث",
 		"copySelected": "کپی موارد انتخاب‌شده",
-		"paste": "چسباندن"
+		"paste": "چسباندن",
+		"nextStep": "Next Step (while recording)"
 	},
 	"fixedActions": {
 		"undo": "واگرد",

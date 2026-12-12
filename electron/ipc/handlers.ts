@@ -183,6 +183,7 @@ import {
 	waitForNativeWindowsCaptureStop,
 } from "../recording/nativeWindowsCaptureStop";
 import { removeEmptyCaptureOutput } from "../recording/removeEmptyCaptureOutput";
+import { readStepMarks, setPendingStepMarks, writePendingStepMarks } from "../recording/stepMarks";
 import { patchWebmDurationOnDisk } from "../recording/webm-duration";
 import { reindexRecordingOnDisk } from "../recording/webm-seek-index";
 import {
@@ -3098,6 +3099,8 @@ export function registerIpcHandlers(
 				);
 			}
 
+			await writePendingStepMarks(result.path);
+
 			const session_: RecordingSession = {
 				screenVideoPath: result.path,
 				createdAt: recordingId,
@@ -3949,6 +3952,7 @@ export function registerIpcHandlers(
 				shiftPendingCursorTelemetry(nativeWindowsCursorOffsetMs);
 				await writePendingCursorTelemetry(screenVideoPath);
 			}
+			await writePendingStepMarks(screenVideoPath);
 			let webcamVideoPath: string | undefined;
 			if (preferredWebcamPath) {
 				try {
@@ -4156,6 +4160,7 @@ export function registerIpcHandlers(
 					writePendingCursorTelemetry(screenVideoPath),
 				);
 			}
+			await writePendingStepMarks(screenVideoPath);
 
 			const session: RecordingSession = {
 				screenVideoPath,
@@ -4452,6 +4457,7 @@ export function registerIpcHandlers(
 		// is indistinguishable from a take with no click, so the zooms are silently
 		// skipped.
 		await writePendingCursorTelemetry(screenVideoPath);
+		await writePendingStepMarks(screenVideoPath);
 		setCurrentRecordingSessionState(session);
 		currentProjectPath = null;
 
@@ -4545,6 +4551,20 @@ export function registerIpcHandlers(
 			return { success: true };
 		},
 	);
+
+	// The HUD pushes the take's steps on every "Next step" press; the Notes window follows along.
+	ipcMain.handle("recording-steps:update", (_, value: unknown) => {
+		const data = setPendingStepMarks(value);
+		const notesWindow = getNotesWindow();
+		if (notesWindow && !notesWindow.isDestroyed()) {
+			notesWindow.webContents.send("recording-step-changed", data ? data.steps.length - 1 : null);
+		}
+	});
+
+	ipcMain.handle("get-recording-steps", async (_, videoPath?: string) => {
+		const targetVideoPath = resolveApprovedVideoPath(videoPath);
+		return targetVideoPath ? readStepMarks(targetVideoPath) : null;
+	});
 
 	ipcMain.handle("get-cursor-telemetry", async (_, videoPath?: string) => {
 		const targetVideoPath = resolveApprovedVideoPath(

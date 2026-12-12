@@ -3,6 +3,7 @@ import {
 	Clock,
 	Crosshair,
 	Eraser,
+	ListOrdered,
 	Loader2,
 	Maximize2,
 	MessageSquare,
@@ -48,9 +49,10 @@ import {
 import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
 import { createId } from "@/lib/ai-edition/document/ids";
 import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
+import { resolveAspectRatioValue } from "@/lib/ai-edition/document/outputFormat";
 import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
 import type { AxcutAudioTrack, AxcutClip } from "@/lib/ai-edition/schema";
-import { audioGainScalar } from "@/lib/ai-edition/store/editorSettings";
+import { audioGainScalar, getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useTimelineTranscriptGate } from "@/lib/ai-edition/store/transcriptionStore";
 import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
@@ -75,6 +77,11 @@ import {
 	regionLaneHeight,
 } from "@/lib/ai-edition/timeline/regionTracks";
 import { speedOutputSec } from "@/lib/ai-edition/timeline/speed";
+import {
+	buildStepLabelAnnotations,
+	collectStepsByAssetId,
+	isStepLabel,
+} from "@/lib/ai-edition/timeline/stepLabels";
 import { coalesceRegionsForRuler } from "@/lib/ai-edition/timeline/timelineMap";
 import {
 	coalescedTrimGroups,
@@ -87,6 +94,7 @@ import {
 	transitionCutsMs,
 	zoomTransitions,
 } from "@/lib/ai-edition/timeline/zoom-transitions";
+import { formatStepLabel } from "@/lib/recordingSteps";
 import { formatBinding } from "@/lib/shortcuts";
 import { nativeBridgeClient } from "@/native/client";
 import { BrandCardsMenu } from "../brandCards/BrandCardsMenu";
@@ -1775,6 +1783,58 @@ export function V4Timeline({
 		}
 	}, [tl, t]);
 
+	// Auto-enhance option 3 — "Show step labels": a top-left text label per demo step, from the
+	// steps marked with the Next step hotkey while recording. Plain annotations, so they render
+	// in preview and export and stay editable; the same row takes them all off again.
+	const hasStepLabels = tl.annotationRegions.some(isStepLabel);
+	const toggleStepLabels = useCallback(async () => {
+		setAutoEnhanceOpen(false);
+		const document = useProjectStore.getState().document;
+		if (!document) return;
+		if (document.annotations.some(isStepLabel)) {
+			if (await tl.replaceStepLabels([])) toast.success(t("toolbar.stepLabelsRemoved"));
+			return;
+		}
+		if (document.timeline.clips.length === 0) {
+			toast.error(t("toolbar.importRecordingFirst"));
+			return;
+		}
+		setAutoBusy(true);
+		try {
+			const stepsByAssetId = await collectStepsByAssetId(
+				document,
+				async (videoPath) => (await window.electronAPI?.getRecordingSteps?.(videoPath)) ?? null,
+			);
+			const latest = useProjectStore.getState().document ?? document;
+			const labels = buildStepLabelAnnotations({
+				document: latest,
+				stepsByAssetId,
+				formatLabel: (index, title) =>
+					formatStepLabel(t("toolbar.stepLabelPrefix", { number: index + 1 }), title),
+				frameAspect: resolveAspectRatioValue(latest, getEditorSettings(latest).aspectRatio),
+			});
+			if (labels.length === 0) {
+				toast.info(t("toolbar.noStepsMarked"), {
+					description: t("toolbar.noStepsMarkedDescription", {
+						shortcut: formatBinding(shortcuts.nextStep, isMac),
+					}),
+				});
+				return;
+			}
+			if (!(await tl.replaceStepLabels(labels))) return;
+			const count = new Set(labels.map((label) => label.content)).size;
+			toast.success(
+				t(count === 1 ? "toolbar.addedStepLabel" : "toolbar.addedStepLabelsPlural", { count }),
+			);
+		} catch (err) {
+			toast.error(t("toolbar.stepLabelsFailed"), {
+				description: err instanceof Error ? err.message : String(err),
+			});
+		} finally {
+			setAutoBusy(false);
+		}
+	}, [tl, t, shortcuts.nextStep, isMac]);
+
 	// Auto-enhance option 2 — hand a generic prompt to the AI agent (smart
 	// zooms + cuts) via the chat prompt-bus. The chat panel owns the outcome
 	// toast: submitting is not the same as being accepted (no usable provider
@@ -2205,6 +2265,26 @@ export function V4Timeline({
 												<span style={{ fontWeight: 600 }}>{t("toolbar.automaticZooms")}</span>
 												<span style={{ fontSize: 12, color: "var(--muted)" }}>
 													{t("toolbar.automaticZoomsHint")}
+												</span>
+											</span>
+										</button>
+										<button
+											type="button"
+											className={styles.recMenuRow}
+											onClick={() => void toggleStepLabels()}
+											aria-pressed={hasStepLabels}
+										>
+											<ListOrdered size={16} style={{ flexShrink: 0 }} />
+											<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+												<span style={{ fontWeight: 600 }}>
+													{t(hasStepLabels ? "toolbar.hideStepLabels" : "toolbar.showStepLabels")}
+												</span>
+												<span style={{ fontSize: 12, color: "var(--muted)" }}>
+													{t(
+														hasStepLabels
+															? "toolbar.hideStepLabelsHint"
+															: "toolbar.showStepLabelsHint",
+													)}
 												</span>
 											</span>
 										</button>

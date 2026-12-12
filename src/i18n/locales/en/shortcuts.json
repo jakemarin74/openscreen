@@ -27,7 +27,8 @@
 		"deleteSelected": "Delete Selected",
 		"playPause": "Play / Pause",
 		"copySelected": "Copy Selected",
-		"paste": "Paste"
+		"paste": "Paste",
+		"nextStep": "Next Step (while recording)"
 	},
 	"fixedActions": {
 		"undo": "Undo",

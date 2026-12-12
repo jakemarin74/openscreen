@@ -96,7 +96,18 @@
 		"smartCutsNoSpeech": "Речь не обнаружена",
 		"smartCutsFailed": "Не удалось расшифровать — повторите из раздела «Медиа»",
 		"addAudioTooltip": "Добавить аудио",
-		"addedWord": "Добавленное слово: «{{word}}» — за ним нет звука"
+		"addedWord": "Добавленное слово: «{{word}}» — за ним нет звука",
+		"showStepLabels": "Show step labels",
+		"showStepLabelsHint": "A label for each step you marked while recording",
+		"hideStepLabels": "Hide step labels",
+		"hideStepLabelsHint": "Remove the step labels",
+		"stepLabelPrefix": "Step {{number}}",
+		"addedStepLabel": "Added {{count}} step label",
+		"addedStepLabelsPlural": "Added {{count}} step labels",
+		"stepLabelsRemoved": "Step labels removed",
+		"noStepsMarked": "No steps in this recording",
+		"noStepsMarkedDescription": "While recording, press {{shortcut}} to move to the next step in your notes.",
+		"stepLabelsFailed": "Could not add step labels"
 	},
 	"audio": {
 		"addVoiceover": "Добавить озвучку",

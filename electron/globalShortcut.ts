@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { globalShortcut } from "electron";
-import { type ShortcutBinding } from "../src/lib/shortcuts";
+import { bindingsEqual, DEFAULT_SHORTCUTS, type ShortcutBinding } from "../src/lib/shortcuts";
 import { SHORTCUTS_FILE } from "./ipc/handlers";
 
 const DEFAULT_OPEN_APP_BINDING: ShortcutBinding = { key: "o", ctrl: true, shift: true };
@@ -106,6 +106,52 @@ export async function loadAndRegisterGlobalShortcut(onTrigger: () => void): Prom
 	}
 }
 
+let nextStepAccelerator: string | null = null;
+
+/**
+ * Registers "Next step" for the take being recorded. Global only while recording, so the key
+ * stays free for other apps the rest of the time. Skipped when it is the Open App key, which
+ * would otherwise be unregistered by the next `unregisterNextStepShortcut`.
+ */
+export function registerNextStepShortcut(
+	binding: ShortcutBinding,
+	openAppBinding: ShortcutBinding,
+	onTrigger: () => void,
+): boolean {
+	unregisterNextStepShortcut();
+	if (!globalShortcutsGranted || bindingsEqual(binding, openAppBinding)) return false;
+	const accelerator = bindingToAccelerator(binding);
+	if (!globalShortcut.register(accelerator, onTrigger)) {
+		console.warn(`Failed to register the Next step shortcut: ${accelerator}`);
+		return false;
+	}
+	nextStepAccelerator = accelerator;
+	return true;
+}
+
+export function unregisterNextStepShortcut(): void {
+	if (nextStepAccelerator) {
+		globalShortcut.unregister(nextStepAccelerator);
+		nextStepAccelerator = null;
+	}
+}
+
+/** Reads the saved Next step and Open App bindings and registers Next step for the take. */
+export async function loadAndRegisterNextStepShortcut(onTrigger: () => void): Promise<boolean> {
+	let saved: { nextStep?: ShortcutBinding; openApp?: ShortcutBinding } = {};
+	try {
+		saved = JSON.parse(await fs.readFile(SHORTCUTS_FILE, "utf-8"));
+	} catch {
+		// No saved shortcuts yet: the defaults apply.
+	}
+	return registerNextStepShortcut(
+		saved.nextStep ?? DEFAULT_SHORTCUTS.nextStep,
+		saved.openApp ?? DEFAULT_OPEN_APP_BINDING,
+		onTrigger,
+	);
+}
+
 export function unregisterAllGlobalShortcuts(): void {
+	nextStepAccelerator = null;
 	globalShortcut.unregisterAll();
 }

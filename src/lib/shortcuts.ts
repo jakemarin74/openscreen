@@ -11,6 +11,7 @@ export const SHORTCUT_ACTIONS = [
 	"playPause",
 	"copySelected",
 	"paste",
+	"nextStep",
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -122,6 +123,8 @@ export const DEFAULT_SHORTCUTS: ShortcutsConfig = {
 	playPause: { key: " " },
 	copySelected: { key: "c", ctrl: true },
 	paste: { key: "v", ctrl: true },
+	// Global while a take is recording only, so it never steals the key from other apps at rest.
+	nextStep: { key: "n", ctrl: true, shift: true },
 };
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
@@ -137,6 +140,7 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
 	playPause: "Play / Pause",
 	copySelected: "Copy Selected",
 	paste: "Paste",
+	nextStep: "Next Step (while recording)",
 };
 
 export function matchesShortcut(
