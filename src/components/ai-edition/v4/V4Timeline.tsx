@@ -69,6 +69,7 @@ import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import type { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import { collectAutoZoomSuggestionsForLatestDocument } from "@/lib/ai-edition/timeline/apply-auto-zooms";
 import type { IdleAction } from "@/lib/ai-edition/timeline/apply-idle-suggestions";
+import { clipCameraTrack } from "@/lib/ai-edition/timeline/camera";
 import { formatSec } from "@/lib/ai-edition/timeline/format";
 import type { IdleSuggestion } from "@/lib/ai-edition/timeline/idle-stretches";
 import {
@@ -650,7 +651,12 @@ function LayoutChangeMenu({ tl, onClose }: { tl: TimelineApi; onClose: () => voi
 	const time = useProjectStore((s) => s.currentTimeSec);
 	const active = tl.layoutSegments.find((r) => time >= r.start && time < r.end);
 	const clip = tl.clips.find((c) => time >= c.timelineStartSec && time < c.timelineEndSec);
-	const camera = tl.assets.find((a) => a.id === clip?.assetId)?.cameraTrack;
+	const camera = clip
+		? clipCameraTrack(
+				clip,
+				tl.assets.find((a) => a.id === clip.assetId),
+			)
+		: null;
 	return (
 		<div>
 			<div style={{ marginBottom: 10, fontSize: 12 }}>

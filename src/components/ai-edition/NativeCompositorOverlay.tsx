@@ -4,7 +4,7 @@ import { readSpeedRegions } from "@/lib/ai-edition/document/timeline";
 import { noteUiProbeClipSwitch } from "@/lib/ai-edition/perf/uiFrameProbe";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
-import { assetCameraSource } from "@/lib/ai-edition/timeline/camera";
+import { assetCameraSource, clipCameraSource } from "@/lib/ai-edition/timeline/camera";
 import { findActiveSpeedRegion, type SpeedRegion } from "@/lib/ai-edition/timeline/speed";
 import { resolveNativePosition } from "@/lib/ai-edition/timeline/timelineMap";
 import {
@@ -106,7 +106,12 @@ export function NativeCompositorOverlay({
 		if (!document) return undefined;
 		const primary =
 			document.assets.find((a) => a.id === document.project.primaryAssetId) ?? document.assets[0];
-		return primary ? assetCameraSource(primary).path || undefined : undefined;
+		const own = primary ? assetCameraSource(primary).path : "";
+		if (own) return own;
+		// A project recorded with no camera can still show one recorded over a clip after the
+		// fact: its size shapes the PiP box the same way.
+		const overClip = document.timeline.clips.find((clip) => clip.camera)?.camera?.sourcePath;
+		return overClip || undefined;
 	}, [document]);
 
 	const sources = useMemo(() => {
@@ -249,7 +254,7 @@ export function NativeCompositorOverlay({
 		if (!asset?.originalPath) {
 			return;
 		}
-		const camera = assetCameraSource(asset);
+		const camera = clipCameraSource(activeClip, asset);
 		const targetClipId = activeClipId;
 		// Sonde de fluidité (diagnostic) : sépare les mesures d'avant et d'après un
 		// franchissement de clip, qui se sont déjà révélées non comparables.
@@ -357,7 +362,7 @@ export function NativeCompositorOverlay({
 		if (!asset?.originalPath) {
 			return;
 		}
-		const camera = assetCameraSource(asset);
+		const camera = clipCameraSource(activeClip, asset);
 		setActiveClip(
 			viewId,
 			asset.originalPath,

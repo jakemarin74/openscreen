@@ -138,7 +138,23 @@
 		"recordingUnavailable": "Burada kayıt kullanılamıyor",
 		"emptyRecording": "Ses kaydedilmedi. Aygıt ayarlarında mikrofonunuzu kontrol edip tekrar deneyin.",
 		"saveFailed": "Kayıt kaydedilemedi",
-		"importFailed": "Ses dosyası içe aktarılamadı"
+		"importFailed": "Ses dosyası içe aktarılamadı",
+		"face": {
+			"record": "Record face + voice",
+			"hint": "Narrate on camera while the video plays. Your face appears in the webcam bubble.",
+			"recordingHint": "Narrate on camera along with the video. It plays while you record.",
+			"preview": "Camera preview",
+			"muteOriginal": "Mute original recording audio",
+			"muteOriginalHint": "Turns off the sound recorded with the screen, so only your narration and other added audio play. You can turn it back on in the Audio settings.",
+			"noCamera": "No camera found. Connect a camera or choose one in Device settings, then try again.",
+			"cameraDenied": "Camera or microphone access was denied. Allow OpenScreen to use them in your system settings, then try again.",
+			"emptyCamera": "No video was recorded from the camera. Check your camera in Device settings and try again.",
+			"noFootage": "There is no recorded video after the playhead to show your face on. Move the playhead onto your recording.",
+			"narrationHere": "There is already a voiceover at the playhead. Move the playhead to a spot without narration, or delete that voiceover first.",
+			"attachFailed": "Could not place your face on the video. The recording was saved but not added.",
+			"added": "Face and voice added",
+			"replaced": "Face and voice added. They replace the camera that was there for that part of the video."
+		}
 	},
 	"tracks": {
 		"annotation": "Açıklama katmanı {{index}}",

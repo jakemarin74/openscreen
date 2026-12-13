@@ -4,7 +4,7 @@
 // timeline, and whether the timeline has ANY camera at all — used to gate
 // camera-only preview chrome and settings controls.
 
-import type { AxcutAsset, AxcutCameraTrack, AxcutClip } from "../schema";
+import type { AxcutAsset, AxcutCameraTrack, AxcutClip, AxcutClipCamera } from "../schema";
 import { locateVirtualPosition } from "./virtual-preview";
 
 export function resolveActiveCameraTrack(
@@ -15,12 +15,51 @@ export function resolveActiveCameraTrack(
 	const position = locateVirtualPosition(clips, currentTimeSec);
 	if (!position) return null;
 	const activeAsset = assets.find((a) => a.id === position.clip.assetId);
-	return activeAsset?.cameraTrack ?? null;
+	return clipCameraTrack(position.clip, activeAsset);
 }
 
-/** True when at least one clip currently on the timeline has an asset with a camera attached. */
+/** A camera recorded over a clip after the fact, in the asset camera's shape. */
+function clipCameraAsTrack(camera: AxcutClipCamera): NonNullable<AxcutCameraTrack> {
+	return {
+		sourcePath: camera.sourcePath,
+		startMs: 0,
+		offsetMs: camera.offsetMs,
+		visible: true,
+		...(camera.width ? { width: camera.width } : {}),
+		...(camera.height ? { height: camera.height } : {}),
+	};
+}
+
+/**
+ * The camera a clip shows: the one recorded over it after the fact ("Record face + voice",
+ * `clip.camera`) when there is one, else its asset's own. The one place that precedence lives.
+ */
+export function clipCameraTrack(
+	clip: Pick<AxcutClip, "camera">,
+	asset: AxcutAsset | undefined,
+): AxcutCameraTrack | null {
+	if (clip.camera) return clipCameraAsTrack(clip.camera);
+	return asset?.cameraTrack ?? null;
+}
+
+/** True when at least one clip currently on the timeline has a camera attached. */
 export function hasAnyClipWithCamera(assets: AxcutAsset[], clips: AxcutClip[]): boolean {
-	return clips.some((clip) => assets.find((a) => a.id === clip.assetId)?.cameraTrack != null);
+	return clips.some(
+		(clip) => clip.camera != null || assets.find((a) => a.id === clip.assetId)?.cameraTrack != null,
+	);
+}
+
+/**
+ * {@link assetCameraSource} for one clip: the camera recorded over the clip wins over the
+ * asset's. Every producer that has the clip in hand must call this rather than the asset form,
+ * or a face recorded after the fact is missing from that producer's picture.
+ */
+export function clipCameraSource(
+	clip: Pick<AxcutClip, "camera">,
+	asset: AxcutAsset | undefined,
+): { path: string; offsetSec: number } {
+	if (clip.camera) return { path: clip.camera.sourcePath, offsetSec: clip.camera.offsetMs / 1000 };
+	return assetCameraSource(asset);
 }
 
 /**

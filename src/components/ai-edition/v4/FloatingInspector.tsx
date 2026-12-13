@@ -69,6 +69,7 @@ import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { rafCoalesce } from "@/lib/ai-edition/store/rafCoalesce";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import type { ShaderEffectPatch, useTimeline } from "@/lib/ai-edition/store/useTimeline";
+import { clipCameraSource } from "@/lib/ai-edition/timeline/camera";
 import { formatSeconds } from "@/lib/ai-edition/timeline/format";
 import { coalescedTrimGroups } from "@/lib/ai-edition/timeline/trim-mapping";
 import { zoomLevelFor } from "@/lib/ai-edition/timeline/zoom-scale";
@@ -1318,10 +1319,10 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 			(clip) =>
 				clip.timelineEndSec > run.start &&
 				clip.timelineStartSec < run.end &&
-				tl.assets.some(
-					(asset) =>
-						asset.id === clip.assetId && asset.cameraTrack?.visible && asset.cameraTrack.sourcePath,
-				),
+				clipCameraSource(
+					clip,
+					tl.assets.find((asset) => asset.id === clip.assetId),
+				).path !== "",
 		);
 		return (
 			<div>

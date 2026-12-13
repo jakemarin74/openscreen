@@ -47,7 +47,7 @@ import {
 	nativeShaderEffectValue,
 } from "@/lib/ai-edition/shaderEffects";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
-import { assetCameraSource } from "@/lib/ai-edition/timeline/camera";
+import { clipCameraSource, clipCameraTrack } from "@/lib/ai-edition/timeline/camera";
 import { resolveClipSourceEndSec } from "@/lib/ai-edition/timeline/clipDuration";
 import { removedHeadSec, removedRawSpans } from "@/lib/ai-edition/timeline/programme-time";
 import { takeProgramme } from "@/lib/ai-edition/timeline/take-programme";
@@ -739,7 +739,7 @@ export function buildNativeClipList(document: AxcutDocument): CompositorClipInpu
 		if (!asset?.originalPath) {
 			return [];
 		}
-		const camera = assetCameraSource(asset);
+		const camera = clipCameraSource(clip, asset);
 		// sourceEndSec is optional in the schema (unknown until probed) — fall back through
 		// the single canonical precedence used by every consumer (clip.probe → asset.duration
 		// → timeline-length guess). See `resolveClipSourceEndSec` for the full order.
@@ -1074,7 +1074,7 @@ export function buildSceneDescription(
 	const clips: CompositorClipInput[] = visibleClips.flatMap((clip) => {
 		const asset = assetById.get(clip.assetId);
 		if (!asset?.originalPath) return [];
-		const camera = assetCameraSource(asset);
+		const camera = clipCameraSource(clip, asset);
 		// ponytail: `asset.audio` exists in the schema but the probe pipeline never
 		// populates it, so there is no per-asset "is there a track?" signal to read
 		// yet. Every consumer downstream degrades on a stream-less file (audio.rs
@@ -1311,7 +1311,7 @@ export function buildSceneDescription(
 	 *  Note this is NOT `hasAnyClipWithCamera` (which gates the Layout panel): that one
 	 *  ignores `visible` on purpose, so the panel stays reachable to un-hide a camera. */
 	const clipHasCamera = (clip: AxcutClip) =>
-		assetCameraSource(assetById.get(clip.assetId)).path !== "";
+		clipCameraSource(clip, assetById.get(clip.assetId)).path !== "";
 	/**
 	 * The layout preset is GLOBAL — one panel for the whole timeline — but the camera is
 	 * per clip: a project mixes a screen+webcam recording with a plain import that has
@@ -1329,7 +1329,7 @@ export function buildSceneDescription(
 	 */
 	const webcamSourceSizeOf = (clip: AxcutClip) =>
 		webcamBoxSourceSize(
-			assetById.get(clip.assetId)?.cameraTrack,
+			clipCameraTrack(clip, assetById.get(clip.assetId)),
 			webcamSourceSize,
 			settings.webcamCropRegion,
 		);

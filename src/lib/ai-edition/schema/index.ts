@@ -210,6 +210,20 @@ export const clipCropRegionSchema = z.object({
 	height: z.number().min(0).max(1),
 });
 
+// A camera recorded over this clip AFTER the fact ("Record face + voice"): the user narrated
+// on camera while the timeline played back. It overrides the asset's own `cameraTrack` for
+// this clip only, so a take recorded over part of a recording, or a second take over another
+// part, never touches the rest of it. Same time convention as `cameraTrackSchema`: camera
+// time = clip source time - offsetMs / 1000, so trims, moves and splits keep it in sync the
+// way they keep the screen in sync. Additive and optional: absent on every clip written
+// before it, so no schema bump (an older build drops the key on save).
+export const clipCameraSchema = z.object({
+	sourcePath: z.string().min(1),
+	offsetMs: z.number().int(),
+	width: z.number().int().positive().optional(),
+	height: z.number().int().positive().optional(),
+});
+
 export const clipSchema = z
 	.object({
 		id: z.string().min(1),
@@ -231,6 +245,7 @@ export const clipSchema = z
 		// Absent means upright. Only a half turn exists; 0 is never stored, so untouched
 		// clips stay lean (same rule as cropRegion).
 		rotation: z.literal(180).optional(),
+		camera: clipCameraSchema.optional(),
 	})
 	.refine((data) => data.timelineEndSec >= data.timelineStartSec, {
 		message: "timelineEndSec must be greater than or equal to timelineStartSec",
@@ -1468,6 +1483,7 @@ export type AxcutTimelineOperation = z.infer<typeof timelineOperationSchema>;
 export type AxcutAnnotationRegion = z.infer<typeof annotationRegionSchema>;
 export type AxcutZoomRegion = z.infer<typeof zoomRegionSchema>;
 export type AxcutCameraTrack = z.infer<typeof cameraTrackSchema>;
+export type AxcutClipCamera = z.infer<typeof clipCameraSchema>;
 export type AxcutAudioTrack = z.infer<typeof audioTrackSchema>;
 export type AxcutShaderEffect = z.infer<typeof shaderEffectSchema>;
 export type AxcutShaderEffectParam = z.infer<typeof shaderEffectParamSchema>;

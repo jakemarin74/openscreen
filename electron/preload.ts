@@ -446,6 +446,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	saveRecordedVoiceover: (data: ArrayBuffer) => {
 		return ipcRenderer.invoke("save-recorded-voiceover", data);
 	},
+	saveRecordedFaceCamera: (data: ArrayBuffer, durationMs: number) => {
+		return ipcRenderer.invoke("save-recorded-face-camera", data, durationMs);
+	},
 	stageClickSoundHit: (name: string, data: ArrayBuffer) => {
 		return ipcRenderer.invoke("stage-click-sound-hit", name, data);
 	},

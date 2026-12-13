@@ -126,6 +126,8 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "NewEditorShell", "save", "automatic"),
 	// "Save" on the shared unsaved-changes prompt, including native/menu Open and New.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleConfirmUnsaved", "save", "gesture"),
+	// "Record face + voice": the user stopped a take. Face, voice and mute as one undo step.
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleFaceTakeReady", "save", "gesture"),
 	// The probed duration folded into the document when the <video> loads. Twice:
 	// the first clip seed, and the backfill for clips still on a placeholder length.
 	// It sits in `runLoadedMetadataWrite` rather than the handler because the handler
