@@ -407,3 +407,125 @@ describe("voiceover pause and resume", () => {
 		expect(FakeRecorder.instances[1].state).toBe("paused");
 	});
 });
+
+describe("AddAudioLayerDialog: Record face + voice", () => {
+	/** A camera + microphone stream, with each half a list of fake tracks. */
+	function faceStream() {
+		const audio = { kind: "audio", stop: stopTrack };
+		const video = {
+			kind: "video",
+			stop: stopTrack,
+			getSettings: () => ({ width: 1280, height: 720 }),
+		};
+		return {
+			getTracks: () => [audio, video],
+			getAudioTracks: () => [audio],
+			getVideoTracks: () => [video],
+		};
+	}
+
+	function stubFaceDevices(
+		getUserMedia: () => Promise<unknown>,
+		kinds = ["videoinput", "audioinput"],
+	) {
+		Object.defineProperty(navigator, "mediaDevices", {
+			configurable: true,
+			value: {
+				getUserMedia: vi.fn(getUserMedia),
+				enumerateDevices: vi.fn(async () => kinds.map((kind) => ({ kind }))),
+			},
+		});
+		vi.stubGlobal(
+			"MediaStream",
+			class {
+				constructor(public tracks: unknown[]) {}
+			},
+		);
+		const saveRecordedFaceCamera = vi.fn(async () => ({ success: true, path: "/face.webm" }));
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			value: {
+				saveRecordedVoiceover: vi.fn(async () => ({ success: true, path: "/voice.webm" })),
+				saveRecordedFaceCamera,
+				getRecordingPrefs: vi.fn(async () => ({ camDeviceId: "cam1", micDeviceId: "mic1" })),
+			},
+		});
+		return { saveRecordedFaceCamera };
+	}
+
+	it("is not offered unless the shell can place a face", () => {
+		renderDialog();
+		expect(screen.queryByText("audio.face.record")).toBeNull();
+	});
+
+	it("refuses with the shell's reason before opening the camera", async () => {
+		stubFaceDevices(async () => faceStream());
+		renderDialog({ checkFaceTake: () => "no footage here" });
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.face.record"));
+		});
+		expect(toast.error).toHaveBeenCalledWith("no footage here");
+		expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+	});
+
+	it("says so clearly when there is no camera", async () => {
+		stubFaceDevices(async () => faceStream(), ["audioinput"]);
+		const { props } = renderDialog({ checkFaceTake: () => null });
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.face.record"));
+		});
+		expect(toast.error).toHaveBeenCalledWith("audio.face.noCamera");
+		expect(props.onRecordingStart).not.toHaveBeenCalled();
+	});
+
+	it("records the camera beside the voice and hands both over", async () => {
+		const { saveRecordedFaceCamera } = stubFaceDevices(async () => faceStream());
+		const { props } = renderDialog({ checkFaceTake: () => null });
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.face.record"));
+		});
+		expect(props.onRecordingStart).toHaveBeenCalledWith("face");
+		// One recorder for the voice, one for the camera, both running.
+		expect(FakeRecorder.instances).toHaveLength(2);
+		expect(FakeRecorder.instances.every((r) => r.started)).toBe(true);
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.stop"));
+		});
+		await vi.waitFor(() => expect(props.onComplete).toHaveBeenCalledOnce());
+		expect(saveRecordedFaceCamera).toHaveBeenCalledOnce();
+		expect(props.onComplete).toHaveBeenCalledWith("voice", expect.any(Number), {
+			cameraPath: "/face.webm",
+			width: 1280,
+			height: 720,
+			muteOriginal: true,
+		});
+	});
+
+	it("passes the mute choice through", async () => {
+		stubFaceDevices(async () => faceStream());
+		const { props } = renderDialog({ checkFaceTake: () => null });
+		fireEvent.click(screen.getByLabelText("audio.face.muteOriginal"));
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.face.record"));
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.stop"));
+		});
+		await vi.waitFor(() => expect(props.onComplete).toHaveBeenCalledOnce());
+		expect(vi.mocked(props.onComplete).mock.calls[0][2]).toMatchObject({ muteOriginal: false });
+	});
+
+	it("saves nothing when the take is cancelled", async () => {
+		const { saveRecordedFaceCamera } = stubFaceDevices(async () => faceStream());
+		const { props } = renderDialog({ checkFaceTake: () => null });
+		await act(async () => {
+			fireEvent.click(screen.getByText("audio.face.record"));
+		});
+		await act(async () => {
+			fireEvent.click(screen.getByText("actions.cancel"));
+		});
+		expect(saveRecordedFaceCamera).not.toHaveBeenCalled();
+		expect(props.onComplete).not.toHaveBeenCalled();
+		expect(stopTrack).toHaveBeenCalled();
+	});
+});

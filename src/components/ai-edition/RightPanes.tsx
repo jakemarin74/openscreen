@@ -102,7 +102,7 @@ import {
 	type TrimRun,
 	voiceoverPlacements,
 } from "@/lib/ai-edition/timeline/aggregated-transcript";
-import { assetCameraSource, hasAnyClipWithCamera } from "@/lib/ai-edition/timeline/camera";
+import { clipCameraSource, hasAnyClipWithCamera } from "@/lib/ai-edition/timeline/camera";
 import { isStillAsset } from "@/lib/ai-edition/timeline/clip-parts";
 import { breatheCut } from "@/lib/ai-edition/timeline/cut-breath";
 import { formatMs, formatSec } from "@/lib/ai-edition/timeline/format";
@@ -2829,12 +2829,10 @@ export function LayoutPane() {
 						(clip) =>
 							clip.timelineEndSec > passage.start &&
 							clip.timelineStartSec < passage.end &&
-							document.assets.some(
-								(asset) =>
-									asset.id === clip.assetId &&
-									asset.cameraTrack?.visible &&
-									asset.cameraTrack.sourcePath,
-							),
+							clipCameraSource(
+								clip,
+								document.assets.find((asset) => asset.id === clip.assetId),
+							).path !== "",
 					),
 				);
 
@@ -2859,7 +2857,10 @@ export function LayoutPane() {
 	const cameraSrc = useMemo(() => {
 		if (!document) return null;
 		for (const clip of document.timeline.clips) {
-			const { path } = assetCameraSource(document.assets.find((a) => a.id === clip.assetId));
+			const { path } = clipCameraSource(
+				clip,
+				document.assets.find((a) => a.id === clip.assetId),
+			);
 			if (path) return /^(https?|blob|data):/.test(path) ? path : toFileUrl(path);
 		}
 		return null;

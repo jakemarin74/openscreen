@@ -2234,6 +2234,26 @@
 	color: var(--danger);
 }
 
+/* "Record face + voice": the live camera, mirrored like every selfie view. */
+.voiceoverBarPreview {
+	width: 96px;
+	height: 72px;
+	border-radius: 10px;
+	object-fit: cover;
+	transform: scaleX(-1);
+	background: #000;
+	flex-shrink: 0;
+}
+.voiceoverBarCheck {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--muted);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
 /* The live take: a pulsing dot and the running length, so the user can see it
    is actually capturing without looking away from the video. */
 .voiceoverBarLive {

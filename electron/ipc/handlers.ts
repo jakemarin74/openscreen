@@ -248,6 +248,8 @@ const WINDOWS_SOFTWARE_ENCODER_ADAPTERS_FILE = path.join(
 // See the save-recorded-voiceover handler: an upper bound on renderer-supplied
 // bytes written to disk, well past any plausible take.
 const MAX_RECORDED_VOICEOVER_BYTES = 512 * 1024 * 1024;
+// The camera half of a "Record face + voice" take: video, so a larger bound than the voice.
+const MAX_RECORDED_FACE_CAMERA_BYTES = 1024 * 1024 * 1024;
 // A brand card's background is a flat PNG the renderer draws: a few KB, never near this.
 const MAX_BRAND_CARD_PNG_BYTES = 16 * 1024 * 1024;
 // The bundled click-sound samples, staged for the compositor, which reads audio by path and not
@@ -557,6 +559,13 @@ function approveDocumentMedia(document: AxcutDocument, trustedDirs?: string[]): 
 		const media = normalizeVideoSourcePath(asset.originalPath);
 		if (media && hasAllowedImportMediaExtension(media) && trusted(media)) approveFilePath(media);
 		const camera = normalizeVideoSourcePath(asset.cameraTrack?.sourcePath);
+		if (camera && hasAllowedImportMediaExtension(camera) && trusted(camera)) {
+			approveFilePath(camera);
+		}
+	}
+	// A face recorded over a clip after the fact ("Record face + voice") lives on the clip.
+	for (const clip of document.timeline?.clips ?? []) {
+		const camera = normalizeVideoSourcePath(clip.camera?.sourcePath);
 		if (camera && hasAllowedImportMediaExtension(camera) && trusted(camera)) {
 			approveFilePath(camera);
 		}
@@ -4883,6 +4892,45 @@ export function registerIpcHandlers(
 			};
 		}
 	});
+
+	// "Record face + voice": the camera half of the take (the voice goes through
+	// save-recorded-voiceover). Same cap and folder as the voiceover, plus the container repair
+	// every MediaRecorder file needs before it has a usable duration.
+	ipcMain.handle(
+		"save-recorded-face-camera",
+		async (_event, data: ArrayBuffer, durationMs: number) => {
+			try {
+				if (!(data instanceof ArrayBuffer) || data.byteLength === 0) {
+					return { success: false, message: "Empty recording" };
+				}
+				if (data.byteLength > MAX_RECORDED_FACE_CAMERA_BYTES) {
+					return { success: false, message: "Recording too large" };
+				}
+				await fs.mkdir(RECORDINGS_DIR, { recursive: true });
+				const fileName = `face-${new Date().toISOString().replace(/[:.]/g, "-")}.webm`;
+				const target = path.join(RECORDINGS_DIR, fileName);
+				await fs.writeFile(target, Buffer.from(data));
+				const safeDurationMs =
+					typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0
+						? durationMs
+						: 0;
+				if (safeDurationMs > 0) {
+					await repairRecordingContainer(target, safeDurationMs).catch((error) =>
+						console.warn("Failed to repair the face camera recording:", error),
+					);
+				}
+				approveFilePath(target);
+				return { success: true, path: target };
+			} catch (error) {
+				console.error("Failed to save recorded face camera:", error);
+				return {
+					success: false,
+					message: "Failed to save recorded face camera",
+					error: String(error),
+				};
+			}
+		},
+	);
 
 	// The two click-sound samples the editor ships (src/lib/ai-edition/clickSound.ts). The
 	// compositor reads its audio from the filesystem, not from a renderer URL, so the bundled

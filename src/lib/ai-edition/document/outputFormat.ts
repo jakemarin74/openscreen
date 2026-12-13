@@ -29,7 +29,7 @@ import {
 } from "@/utils/aspectRatioUtils";
 import type { AxcutAsset, AxcutClip, AxcutDocument } from "../schema";
 import { getEditorSettings } from "../store/editorSettings";
-import { assetCameraSource } from "../timeline/camera";
+import { clipCameraSource } from "../timeline/camera";
 import { footageClips } from "./brandCardIds";
 
 export interface Dims {
@@ -187,7 +187,7 @@ function clipLayoutPreset(
 	layoutPreset: WebcamLayoutPreset,
 ): WebcamLayoutPreset {
 	const asset = assets.find((a) => a.id === clip.assetId);
-	return resolveWebcamLayoutPreset(layoutPreset, assetCameraSource(asset).path !== "");
+	return resolveWebcamLayoutPreset(layoutPreset, clipCameraSource(clip, asset).path !== "");
 }
 
 /**

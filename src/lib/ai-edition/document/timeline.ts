@@ -1484,16 +1484,18 @@ function joinContiguous(clips: AxcutClip[]): {
 	return { clips: out, absorbed };
 }
 
-/** Same media, media timecodes that meet, same framing. Crop and rotation are the only
- *  properties a clip carries that two otherwise-identical neighbours could legitimately
- *  disagree on, so they are the whole of the guard. */
+/** Same media, media timecodes that meet, same framing, same camera. Crop, rotation and a
+ *  camera recorded over the clip after the fact are the only properties a clip carries that
+ *  two otherwise-identical neighbours could legitimately disagree on, so they are the whole
+ *  of the guard: joining a face take's clip into its camera-less neighbour would lose it. */
 function joinable(left: AxcutClip, right: AxcutClip): boolean {
 	return (
 		left.assetId === right.assetId &&
 		left.sourceEndSec !== undefined &&
 		Math.abs(left.sourceEndSec - right.sourceStartSec) < 1e-6 &&
 		JSON.stringify(left.cropRegion ?? null) === JSON.stringify(right.cropRegion ?? null) &&
-		(left.rotation ?? 0) === (right.rotation ?? 0)
+		(left.rotation ?? 0) === (right.rotation ?? 0) &&
+		JSON.stringify(left.camera ?? null) === JSON.stringify(right.camera ?? null)
 	);
 }
 

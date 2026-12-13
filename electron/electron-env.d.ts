@@ -388,6 +388,11 @@ interface Window {
 			message?: string;
 			error?: string;
 		}>;
+		// The camera half of a "Record face + voice" take, saved beside the recordings.
+		saveRecordedFaceCamera?: (
+			data: ArrayBuffer,
+			durationMs: number,
+		) => Promise<{ success: boolean; path?: string; message?: string; error?: string }>;
 		// Stage one of the two bundled click-sound samples where the compositor can read it
 		// by path. Only the two names the app ships are accepted, so nothing is sanitised here.
 		stageClickSoundHit: (

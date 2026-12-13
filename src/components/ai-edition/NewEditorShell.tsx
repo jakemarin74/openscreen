@@ -9,6 +9,7 @@ import {
 	computeAudioRowCount,
 } from "@/lib/ai-edition/document/audioTracks";
 import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
+import { applyFaceTake, faceTakeWindow } from "@/lib/ai-edition/document/faceTake";
 import { createId } from "@/lib/ai-edition/document/ids";
 import type { TakeTarget } from "@/lib/ai-edition/document/takeTarget";
 import {
@@ -82,7 +83,11 @@ import {
 	isSeedingNativeRecording,
 	maybeSaveFreshRecordingAutoZooms,
 } from "./recordingImport";
-import { AddAudioLayerDialog } from "./v4/AddAudioLayerDialog";
+import {
+	AddAudioLayerDialog,
+	type FaceTakeOutput,
+	type VoiceoverMode,
+} from "./v4/AddAudioLayerDialog";
 import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
@@ -217,6 +222,7 @@ export async function runLoadedMetadataWrite(
 
 export function NewEditorShell() {
 	const te = useScopedT("editor");
+	const tt = useScopedT("timeline");
 	useMcpDocumentHost();
 	const document = useProjectStore((s) => s.document);
 	const projectId = useProjectStore((s) => s.projectId);
@@ -1167,25 +1173,45 @@ export function NewEditorShell() {
 	// where it is passed to the preview.
 	const [voiceoverRecording, setVoiceoverRecording] = useState(false);
 
-	/** Anchor a new take at the playhead and start preview playback at normal speed. */
-	const handleVoiceoverRecordingStart = useCallback(async () => {
-		voiceoverSessionRef.current++;
-		voiceoverActiveRef.current = true;
-		voiceoverPausedRef.current = false;
-		// Re-capture: the user may have scrubbed between opening the dialog and
-		// hitting Record, and playback starts from wherever the playhead is now.
+	/**
+	 * "Record face + voice" may not start where no footage can show a face, or over existing
+	 * narration: the message saying so, or null. The bar asks before it opens the camera.
+	 */
+	const checkFaceTake = useCallback((): string | null => {
 		const doc = useProjectStore.getState().document;
-		const playhead = useProjectStore.getState().currentTimeSec;
-		voiceoverStartSecRef.current = playhead;
-		if (doc) {
-			const total = doc.timeline.clips.reduce((max, c) => Math.max(max, c.timelineEndSec), 0);
-			setVoiceoverFlow({ maxDurationSec: Math.max(0.5, total - playhead) });
-		}
-		setVoiceoverRecording(true);
-		if (!videoElement) throw new Error("The preview is not ready.");
-		videoElement.playbackRate = 1;
-		if (videoElement.paused) await videoElement.play();
-	}, [videoElement]);
+		if (!doc) return tt("audio.recordingUnavailable");
+		const faceWindow = faceTakeWindow(doc, useProjectStore.getState().currentTimeSec);
+		if (faceWindow.ok) return null;
+		return tt(
+			faceWindow.reason === "no-footage" ? "audio.face.noFootage" : "audio.face.narrationHere",
+		);
+	}, [tt]);
+
+	/** Anchor a new take at the playhead and start preview playback at normal speed. */
+	const handleVoiceoverRecordingStart = useCallback(
+		async (mode: VoiceoverMode = "voice") => {
+			voiceoverSessionRef.current++;
+			voiceoverActiveRef.current = true;
+			voiceoverPausedRef.current = false;
+			// Re-capture: the user may have scrubbed between opening the dialog and
+			// hitting Record, and playback starts from wherever the playhead is now.
+			const doc = useProjectStore.getState().document;
+			const playhead = useProjectStore.getState().currentTimeSec;
+			voiceoverStartSecRef.current = playhead;
+			if (doc) {
+				const total = doc.timeline.clips.reduce((max, c) => Math.max(max, c.timelineEndSec), 0);
+				// A face take also stops where the next narration starts: two voices at once.
+				const faceWindow = mode === "face" ? faceTakeWindow(doc, playhead) : null;
+				const maxDurationSec = faceWindow?.ok ? faceWindow.maxDurationSec : total - playhead;
+				setVoiceoverFlow({ maxDurationSec: Math.max(0.5, maxDurationSec) });
+			}
+			setVoiceoverRecording(true);
+			if (!videoElement) throw new Error("The preview is not ready.");
+			videoElement.playbackRate = 1;
+			if (videoElement.paused) await videoElement.play();
+		},
+		[videoElement],
+	);
 
 	/** End the take, invalidate pending playback and restore timeline audio. */
 	const handleVoiceoverRecordingStop = useCallback(() => {
@@ -1237,6 +1263,34 @@ export function NewEditorShell() {
 			});
 		},
 		[tl],
+	);
+
+	/** A face take: the face in the webcam bubble, the voice as a voiceover, the recording's
+	 *  own sound muted if asked, all as ONE undo step. */
+	const handleFaceTakeReady = useCallback(
+		async (assetId: string, durationSec: number, face: FaceTakeOutput) => {
+			setVoiceoverFlow(null);
+			const doc = useProjectStore.getState().document;
+			if (!doc) return;
+			const result = applyFaceTake(doc, {
+				startSec: voiceoverStartSecRef.current,
+				durationSec,
+				camera: { sourcePath: face.cameraPath, width: face.width, height: face.height },
+				voice: {
+					assetId,
+					label: doc.assets.find((asset) => asset.id === assetId)?.label,
+				},
+				muteOriginal: face.muteOriginal,
+			});
+			if (!result) {
+				toast.error(tt("audio.face.attachFailed"));
+				return;
+			}
+			if (await saveDocument(result.document, { history: true })) {
+				toast.success(tt(result.replaced ? "audio.face.replaced" : "audio.face.added"));
+			}
+		},
+		[saveDocument, tt],
 	);
 
 	const pasteRegion = useCallback(async () => {
@@ -2039,9 +2093,11 @@ export function NewEditorShell() {
 					if (voiceoverActiveRef.current) handleVoiceoverRecordingStop();
 					setVoiceoverFlow(null);
 				}}
-				onComplete={(assetId, durationSec) => {
-					void handleVoiceoverReady(assetId, durationSec);
+				onComplete={(assetId, durationSec, face) => {
+					if (face) void handleFaceTakeReady(assetId, durationSec, face);
+					else void handleVoiceoverReady(assetId, durationSec);
 				}}
+				checkFaceTake={checkFaceTake}
 				onRecordingStart={handleVoiceoverRecordingStart}
 				onRecordingStop={handleVoiceoverRecordingStop}
 				onRecordingPause={handleVoiceoverRecordingPause}
