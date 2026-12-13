@@ -533,8 +533,11 @@ function cameraUnderSpan(
 	);
 	return {
 		clips: covered.length,
+		// A face recorded over the clip after the fact (`clip.camera`) counts like the
+		// asset's own camera: it is what the bubble shows there.
 		withCamera: covered.filter(
-			(c) => document.assets.find((a) => a.id === c.assetId)?.cameraTrack != null,
+			(c) =>
+				c.camera != null || document.assets.find((a) => a.id === c.assetId)?.cameraTrack != null,
 		).length,
 	};
 }
@@ -1505,6 +1508,9 @@ export function documentSnapshotForModel(
 			...(c.cropRegion ? { cropRegion: c.cropRegion } : {}),
 			// Only when turned: absent is upright.
 			...(c.rotation === 180 ? { rotation: 180 } : {}),
+			// Only when a face was recorded over the clip after the fact: it shows in the
+			// webcam bubble there, whatever the asset's own hasCameraTrack says.
+			...(c.camera ? { faceCamera: true } : {}),
 		})),
 		trimRanges: document.timeline.trimRanges.map((s) => ({
 			id: s.id,

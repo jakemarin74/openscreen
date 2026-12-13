@@ -1557,6 +1557,26 @@ describe("a full-camera region needs a camera", () => {
 		);
 	});
 
+	it("is allowed on footage with a face recorded over it after the fact", () => {
+		const base = fixtureDocument();
+		const faced = documentSchema.parse({
+			...base,
+			timeline: {
+				...base.timeline,
+				clips: base.timeline.clips.map((c) => ({
+					...c,
+					camera: { sourcePath: "C:/recordings/face.webm", offsetMs: 0 },
+				})),
+			},
+		});
+		const result = executeAgentTool(
+			faced,
+			"addCameraFullscreen",
+			JSON.stringify({ startSec: 0, endSec: 5 }),
+		);
+		expect(result.ok).toBe(true);
+	});
+
 	it("refuses to MOVE a region onto footage with no webcam", () => {
 		// clip_2 comes from a second asset with no camera. Placing is guarded and
 		// moving was not, which would have re-opened the hole one tool over.

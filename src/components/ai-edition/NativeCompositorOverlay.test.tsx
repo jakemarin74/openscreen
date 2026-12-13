@@ -263,6 +263,29 @@ describe("NativeCompositorOverlay while playing", () => {
 		expect(native.setActiveClip).toHaveBeenCalledWith(7, "/take.mp4", "", 0, 1, 8);
 	});
 
+	it("sends the clip again when a face is recorded over it, with no change of clip", async () => {
+		useProjectStore.setState({ playing: false });
+		await mountAtFirstClip();
+		publishNativePosition({ clipIndex: 0, sourceTimeSec: 4.9 }, now);
+		expect(native.setActiveClip).not.toHaveBeenCalled();
+
+		const document = makeDocument();
+		act(() => {
+			useProjectStore.setState({
+				document: {
+					...document,
+					timeline: {
+						...document.timeline,
+						clips: [{ ...FIRST, camera: { sourcePath: "/face.webm", offsetMs: 1500 } }, SECOND],
+					},
+				},
+			});
+		});
+
+		expect(native.setActiveClip).toHaveBeenCalledTimes(1);
+		expect(native.setActiveClip).toHaveBeenCalledWith(7, "/take.mp4", "/face.webm", 1.5, 0, 4.9);
+	});
+
 	// An addon that reports no position cannot be read, so it is driven as before.
 	it("pauses the view across the swap when it reports no position", async () => {
 		await mountAtFirstClip();

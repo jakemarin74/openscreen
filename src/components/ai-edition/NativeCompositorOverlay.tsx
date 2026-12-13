@@ -62,6 +62,10 @@ export function NativeCompositorOverlay({
 }) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const previousActiveClipIdRef = useRef<string | null>(null);
+	// The camera (path and offset) last pushed for the active clip. A face recorded over the
+	// clip the playhead is on ("Record face + voice"), or the undo of one, changes it with no
+	// change of clip: without this the view kept the old camera until the next cut.
+	const previousActiveCameraRef = useRef<string | null>(null);
 	const document = useProjectStore((s) => s.document);
 	const currentTimeSec = useProjectStore((s) => s.currentTimeSec);
 	// ponytail: re-render whenever the webcam dim cache changes (the WebcamOverlay
@@ -247,14 +251,16 @@ export function NativeCompositorOverlay({
 		// y retourne, sans quoi le recalage en temps (`setNativeTime`) chercherait dans le
 		// mauvais fichier.
 		const nativeElsewhere = justPaused && native !== null && native.clipIndex !== activeClipIndex;
-		if (!clipChanged && !playbackModeChanged && !nativeElsewhere) {
+		const asset = document.assets.find((candidate) => candidate.id === activeClip.assetId);
+		const camera = clipCameraSource(activeClip, asset);
+		const cameraKey = `${camera.path}|${camera.offsetSec}`;
+		const cameraChanged = !clipChanged && previousActiveCameraRef.current !== cameraKey;
+		if (!clipChanged && !playbackModeChanged && !nativeElsewhere && !cameraChanged) {
 			return;
 		}
-		const asset = document.assets.find((candidate) => candidate.id === activeClip.assetId);
 		if (!asset?.originalPath) {
 			return;
 		}
-		const camera = clipCameraSource(activeClip, asset);
 		const targetClipId = activeClipId;
 		// Sonde de fluidité (diagnostic) : sépare les mesures d'avant et d'après un
 		// franchissement de clip, qui se sont déjà révélées non comparables.
@@ -263,7 +269,8 @@ export function NativeCompositorOverlay({
 		}
 		pendingTargetClipIdRef.current = targetClipId;
 		previousActiveClipIdRef.current = targetClipId;
-		if (playing && native !== null) {
+		previousActiveCameraRef.current = cameraKey;
+		if (playing && native !== null && !cameraChanged) {
 			const lead = nativeLeadSec(
 				native,
 				{ clipIndex: activeClipIndex, sourceTimeSec: activeSourceTimeSec },
