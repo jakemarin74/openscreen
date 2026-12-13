@@ -7,7 +7,9 @@
 //   - no typing: no recorder captures keystrokes, but the OS hides the pointer while the
 //     user types, so a change in the pointer's visibility counts as activity,
 //   - no speech: the transcript's word timings when the asset has a transcript, otherwise
-//     the audio level (waveform peaks).
+//     the audio level (waveform peaks),
+//   - no narration: a voiceover laid over the stretch (recorded or a "Record face + voice"
+//     take) is speech the recording's own audio cannot see, often because it is muted.
 //
 // Each signal is optional. A missing one contributes no activity; an asset with no signal
 // at all gets no suggestion, since nothing says it is idle.
@@ -19,7 +21,7 @@
 // suggestion keeps only the part of an idle stretch neither already covers.
 
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
-import type { AxcutClip, AxcutTrimRange } from "../schema";
+import type { AxcutAudioTrack, AxcutClip, AxcutTrimRange } from "../schema";
 import { type Interval, subtractInterval } from "./intervals";
 import { trimAppliesToClip } from "./trim-mapping";
 
@@ -209,6 +211,26 @@ export interface IdleSuggestion {
 	endSec: number;
 }
 
+/**
+ * The stretches a voiceover plays over, on the RAW ruler (seconds). Muted takes count too:
+ * a speed-up or a cut under one would put it out of step the moment it is unmuted, and a
+ * face take keeps talking on screen whatever its sound does.
+ */
+export function narrationSpans(audioTracks: readonly AxcutAudioTrack[] | undefined): Interval[] {
+	return (audioTracks ?? [])
+		.filter((track) => track.kind === "voiceover" && track.endMs > track.startMs)
+		.map((track) => ({ startSec: track.startMs / 1000, endSec: track.endMs / 1000 }));
+}
+
+/** Ruler spans moved onto `clip`'s source clock (a raw clip is a plain shift). */
+export function rulerSpansOnClipSource(
+	spans: readonly Interval[],
+	clip: Pick<AxcutClip, "sourceStartSec" | "timelineStartSec">,
+): Interval[] {
+	const shift = clip.timelineStartSec - clip.sourceStartSec;
+	return spans.map((s) => ({ startSec: s.startSec - shift, endSec: s.endSec - shift }));
+}
+
 /** A speed region as the store keeps it: raw timeline ms. */
 export interface ExistingSpeedSpan {
 	startMs: number;
@@ -251,6 +273,12 @@ export function buildIdleSuggestions(options: {
 	 * no cursor, which reads as one long idle stretch, yet it is meant to be watched.
 	 */
 	skipClipIds?: ReadonlySet<string>;
+	/**
+	 * Voiceovers on the RAW ruler (`narrationSpans`): activity like the recording's own
+	 * speech. A take is mixed at 1x as one piece, so a speed-up under it would drift the
+	 * picture (and a recorded face) away from the voice for the rest of the take.
+	 */
+	narration?: readonly Interval[];
 	minIdleSec?: number;
 	padSec?: number;
 }): IdleSuggestion[] {
@@ -260,6 +288,7 @@ export function buildIdleSuggestions(options: {
 		trims = [],
 		speedRegions = [],
 		skipClipIds,
+		narration = [],
 		minIdleSec = IDLE_MIN_SEC,
 		padSec = IDLE_EDGE_PAD_SEC,
 	} = options;
@@ -274,7 +303,8 @@ export function buildIdleSuggestions(options: {
 		const srcStart = clip.sourceStartSec;
 		const srcEnd = clipSourceEnd(clip);
 		if (!(srcEnd > srcStart)) continue;
-		const gaps = findIdleGaps(activityFromSignals(signals), srcStart, srcEnd, minIdleSec);
+		const activity = [...activityFromSignals(signals), ...rulerSpansOnClipSource(narration, clip)];
+		const gaps = findIdleGaps(activity, srcStart, srcEnd, minIdleSec);
 		const blocked = [...trimSpansOnClip(clip, trims), ...speedSpans];
 		const shift = clip.timelineStartSec - srcStart;
 		for (const gap of gaps) {

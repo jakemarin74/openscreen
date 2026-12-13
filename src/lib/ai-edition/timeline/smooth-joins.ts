@@ -12,6 +12,9 @@
 // transcript, otherwise the audio level) and clicks. Pointer movement is NOT content here:
 // at the edge of a take it is exactly the reach for the mouse or for Stop that we remove.
 // The click on Stop itself (the last `STOP_CLICK_GUARD_SEC` of a recording) is ignored too.
+// A voiceover laid over a clip is content as well: the recording under a narration (a
+// "Record face + voice" take above all) is often muted or silent, and a take is mixed at 1x
+// as one piece, so moving an edge under it would cut the picture away from the voice.
 // A zoom whose camera move would be cut by the new edge also holds the edge back, so a
 // zoom never jumps at a join.
 //
@@ -34,6 +37,8 @@ import type { AxcutClip, AxcutDocument, AxcutTrimRange, AxcutZoomRegion } from "
 import {
 	hasIdleSignal,
 	type IdleSignals,
+	narrationSpans,
+	rulerSpansOnClipSource,
 	speechActivityFromPeaks,
 	speechActivityFromWords,
 } from "./idle-stretches";
@@ -332,6 +337,13 @@ export function analyzeJoins(document: AxcutDocument, options: SmoothJoinsOption
 	};
 	const trims = document.timeline.trimRanges;
 	const zooms = document.zoomRanges ?? [];
+	const narration = narrationSpans(document.audioTracks);
+	const withNarration = (content: Interval[], clip: AxcutClip): Interval[] =>
+		narration.length === 0
+			? content
+			: [...content, ...rulerSpansOnClipSource(narration, clip)].sort(
+					(x, y) => x.startSec - y.startSec,
+				);
 
 	const out: JoinAnalysis[] = [];
 	for (let i = 0; i + 1 < clips.length; i++) {
@@ -354,12 +366,14 @@ export function analyzeJoins(document: AxcutDocument, options: SmoothJoinsOption
 			out.push(skip("same-recording"));
 			continue;
 		}
-		const contentA = contentOf(a.assetId);
-		const contentB = contentOf(b.assetId);
-		if (!contentA || !contentB) {
+		const ownA = contentOf(a.assetId);
+		const ownB = contentOf(b.assetId);
+		if (!ownA || !ownB) {
 			out.push(skip("no-signal"));
 			continue;
 		}
+		const contentA = withNarration(ownA, a);
+		const contentB = withNarration(ownB, b);
 		const tail = analyzeTail(a, contentA, {
 			assetDurationSec: durationOf(a.assetId),
 			zooms,

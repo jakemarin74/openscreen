@@ -233,6 +233,41 @@ describe("smoothJoins", () => {
 		expect(result.joins[0].newPauseSec).toBeCloseTo(0.6);
 	});
 
+	it("treats a voiceover over the join as content: no edge moves under narration", () => {
+		// Same takes as above, but a voiceover (a face take's voice, say) runs across the
+		// join: cutting A's silent tail or B's silent head would cut the picture away from it.
+		const doc = documentWith([
+			["A", 0, 10, 10],
+			["B", 0, 12, 12],
+		]);
+		const narrated: AxcutDocument = {
+			...doc,
+			audioTracks: [
+				{
+					id: "vo",
+					startMs: 8000,
+					endMs: 12000,
+					assetId: "voice",
+					kind: "voiceover",
+					durationSec: 4,
+					offsetMs: 0,
+					gainDb: 0,
+					loop: false,
+					fadeInMs: 0,
+					fadeOutMs: 0,
+					muted: false,
+					label: "",
+					origin: "user",
+				},
+			],
+		};
+		const result = smoothJoins(narrated, {
+			signalsByAssetId: signals({ A: { words: words([1, 7]) }, B: { words: words([3, 11]) } }),
+		});
+		expect(result.fixedCount).toBe(0);
+		expect(result.document).toBe(narrated);
+	});
+
 	it("restores trimmed footage when the next take starts talking instantly", () => {
 		// B was trimmed to start right on its first word; 1 s of silence exists before it.
 		const doc = documentWith([

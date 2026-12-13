@@ -18,6 +18,7 @@ import {
 	buildIdleSuggestions,
 	type IdleSignals,
 	type IdleSuggestion,
+	narrationSpans,
 } from "@/lib/ai-edition/timeline/idle-stretches";
 import { nativeBridgeClient } from "@/native/client";
 import type { VideoSource } from "../VirtualPreview";
@@ -151,6 +152,7 @@ export function useIdleSuggestions(videoSources: readonly VideoSource[]) {
 			trims: document.timeline.trimRanges,
 			speedRegions: speedSpansOf(document),
 			skipClipIds: brandCardClipIds(document),
+			narration: narrationSpans(document.audioTracks),
 		});
 	}, [document, signals]);
 

@@ -9,6 +9,7 @@ import {
 	hasIdleSignal,
 	type IdleSignals,
 	idleTimeSavedSec,
+	narrationSpans,
 	padIdleGap,
 	speechActivityFromPeaks,
 	speechActivityFromWords,
@@ -282,6 +283,47 @@ describe("buildIdleSuggestions", () => {
 			}),
 		});
 		expect(out.map((s) => [s.startSec, s.endSec, s.clipId])).toEqual([[2.5, 11.5, "c1"]]);
+	});
+
+	it("counts a voiceover over the stretch as activity (a muted or silent recording under narration)", () => {
+		// The recording is silent from 2 s to 19 s, but a voiceover talks over 8..14 on the
+		// ruler; the clip starts 5 s into its source, so that is source 13..19.
+		const shifted = clip({
+			sourceStartSec: 5,
+			sourceEndSec: 25,
+			timelineStartSec: 0,
+			timelineEndSec: 20,
+		});
+		const sig = signals({
+			cursor: [...parked(0, 25), click(6)],
+			words: [{ startSec: 24, endSec: 25 }],
+		});
+		const narration = narrationSpans([
+			{
+				id: "vo",
+				startMs: 8000,
+				endMs: 14000,
+				assetId: "voice",
+				kind: "voiceover",
+				durationSec: 6,
+				offsetMs: 0,
+				gainDb: 0,
+				loop: false,
+				fadeInMs: 0,
+				fadeOutMs: 0,
+				muted: true,
+				label: "",
+				origin: "user",
+			},
+		]);
+		const out = buildIdleSuggestions({ clips: [shifted], signalsByAssetId: sig, narration });
+		for (const s of out) {
+			expect(s.endSec <= 8 || s.startSec >= 14).toBe(true);
+		}
+		expect(out.map((s) => [s.startSec, s.endSec])).toEqual([
+			[1.5, 7.5],
+			[14.5, 18.5],
+		]);
 	});
 
 	it("never suggests on a skipped clip (a title or end card: a silent still)", () => {
