@@ -56,9 +56,9 @@ import {
  * éléments DOM cliquables au-dessus.
  */
 export function NativeCompositorOverlay({
-	playUneditedTimeline = false,
+	ignoreSpeedRegions = false,
 }: {
-	playUneditedTimeline?: boolean;
+	ignoreSpeedRegions?: boolean;
 }) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const previousActiveClipIdRef = useRef<string | null>(null);
@@ -78,17 +78,17 @@ export function NativeCompositorOverlay({
 		() => 0,
 	);
 
-	// `currentTimeSec` stays on the raw document ruler. During normal playback the native scene
-	// uses trim-compressed segments; while recording, `playbackDocument` removes trims and speed
-	// regions so the compositor shows the same unedited timeline as the video clock.
+	// `currentTimeSec` stays on the raw document ruler. While a voiceover records,
+	// `playbackDocument` drops the speed regions only: cuts are skipped exactly as in normal
+	// playback (the take must line up with the film), but the picture runs at 1x because a
+	// take is narrated, and placed, at 1x.
 	const playbackDocument = useMemo(() => {
-		if (!document || !playUneditedTimeline) return document;
+		if (!document || !ignoreSpeedRegions) return document;
 		return {
 			...document,
-			timeline: { ...document.timeline, trimRanges: [] },
 			legacyEditor: document.legacyEditor ? { ...document.legacyEditor, speedRegions: [] } : null,
 		};
-	}, [document, playUneditedTimeline]);
+	}, [document, ignoreSpeedRegions]);
 	const nativeClips = useMemo(
 		() => (playbackDocument ? resolveVisibleClips(playbackDocument) : []),
 		[playbackDocument],
@@ -214,14 +214,14 @@ export function NativeCompositorOverlay({
 		() => (playbackDocument ? readSpeedRegions<SpeedRegion>(playbackDocument) : []),
 		[playbackDocument],
 	);
-	const playbackSpeed = playUneditedTimeline
+	const playbackSpeed = ignoreSpeedRegions
 		? 1
 		: (findActiveSpeedRegion(speedRegions, currentTimeSec * 1000)?.speed ?? 1);
 	const pendingTargetClipIdRef = useRef<string | null>(null);
 
 	const playing = useProjectStore((s) => s.playing);
 	const wasPlayingRef = useRef(playing);
-	const previousUneditedTimelineRef = useRef(playUneditedTimeline);
+	const previousIgnoreSpeedRef = useRef(ignoreSpeedRegions);
 
 	// Change les décodeurs screen/webcam quand le playhead entre dans un autre clip, à l'arrêt.
 	//
@@ -233,8 +233,8 @@ export function NativeCompositorOverlay({
 	useEffect(() => {
 		const justPaused = wasPlayingRef.current && !playing;
 		wasPlayingRef.current = playing;
-		const playbackModeChanged = previousUneditedTimelineRef.current !== playUneditedTimeline;
-		previousUneditedTimelineRef.current = playUneditedTimeline;
+		const playbackModeChanged = previousIgnoreSpeedRef.current !== ignoreSpeedRegions;
+		previousIgnoreSpeedRef.current = ignoreSpeedRegions;
 		if (
 			viewId === null ||
 			!document ||
@@ -329,7 +329,7 @@ export function NativeCompositorOverlay({
 		activeClipIndex,
 		activeSourceTimeSec,
 		playing,
-		playUneditedTimeline,
+		ignoreSpeedRegions,
 		nativeClips,
 		playbackSpeed,
 	]);

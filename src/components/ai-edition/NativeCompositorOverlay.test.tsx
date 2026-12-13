@@ -296,7 +296,7 @@ describe("NativeCompositorOverlay while playing", () => {
 		expect(native.setActiveClip).toHaveBeenCalledTimes(1);
 	});
 
-	it("uses an untrimmed 1x scene while recording and restores the edited scene afterward", async () => {
+	it("keeps the cuts but drops speed while recording, and restores speed afterward", async () => {
 		useProjectStore.setState({ document: makeTrimmedDocument(), currentTimeSec: 8 });
 		const view = render(<NativeCompositorOverlay />);
 		await act(async () => {
@@ -305,14 +305,13 @@ describe("NativeCompositorOverlay while playing", () => {
 		native.setActiveClip.mockClear();
 		native.setNativeScene.mockClear();
 
-		view.rerender(<NativeCompositorOverlay playUneditedTimeline />);
+		view.rerender(<NativeCompositorOverlay ignoreSpeedRegions />);
 		await act(async () => {
 			await Promise.resolve();
 		});
 		const recordingScene = JSON.parse(native.setNativeScene.mock.lastCall?.[0] ?? "{}");
-		expect(recordingScene.clips).toHaveLength(1);
+		expect(recordingScene.clips).toHaveLength(2);
 		expect(recordingScene.speedRegions).toEqual([]);
-		expect(native.setActiveClip).toHaveBeenCalledWith(7, "/take.mp4", "", 0, 0, 8);
 
 		native.setActiveClip.mockClear();
 		native.setNativeScene.mockClear();

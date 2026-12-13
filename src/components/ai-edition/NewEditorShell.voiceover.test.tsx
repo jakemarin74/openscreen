@@ -44,10 +44,10 @@ vi.mock("./Preview", async () => {
 	const { createElement, useEffect } = await import("react");
 	return {
 		Preview: ({
-			playUneditedTimeline,
+			ignoreSpeedRegions,
 			onVideoElement,
 		}: {
-			playUneditedTimeline?: boolean;
+			ignoreSpeedRegions?: boolean;
 			onVideoElement: (element: HTMLVideoElement | null) => void;
 		}) => {
 			useEffect(() => {
@@ -60,7 +60,7 @@ vi.mock("./Preview", async () => {
 			}, [onVideoElement]);
 			return createElement("div", {
 				"data-testid": "preview-recording-mode",
-				"data-unedited": String(playUneditedTimeline ?? false),
+				"data-ignore-speed": String(ignoreSpeedRegions ?? false),
 			});
 		},
 	};
@@ -238,7 +238,7 @@ describe("NewEditorShell voiceover placement", () => {
 		useProjectStore.getState().clear();
 	});
 
-	it("adds a full-duration plain track across a cut and lets the cut mute its middle", async () => {
+	it("skips the cut while recording and lays the take over the kept footage only", async () => {
 		const document = useProjectStore.getState().document;
 		if (!document) throw new Error("document was not initialized");
 		const rawClips = document.timeline.clips;
@@ -248,34 +248,47 @@ describe("NewEditorShell voiceover placement", () => {
 		fireEvent.click(screen.getByRole("button", { name: "open-voiceover" }));
 		fireEvent.click(screen.getByRole("button", { name: "start-recording" }));
 
-		expect(screen.getByTestId("preview-recording-mode")).toHaveAttribute("data-unedited", "true");
+		expect(screen.getByTestId("preview-recording-mode")).toHaveAttribute(
+			"data-ignore-speed",
+			"true",
+		);
 		expect(mocks.previewPlay).toHaveBeenCalledOnce();
-		expect(mocks.nativePlaybackSync).toHaveBeenLastCalledWith(false, 2, rawClips, rawClips);
+		// The native stream plays the EDITED segments while recording: the cut is skipped.
+		expect(mocks.nativePlaybackSync.mock.lastCall?.[2]).toHaveLength(2);
+		expect(mocks.nativePlaybackSync.mock.lastCall?.[3]).toBe(rawClips);
 
 		act(() => {
 			useProjectStore.setState({ currentTimeSec: 4 });
 		});
 		fireEvent.click(screen.getByRole("button", { name: "stop-recording" }));
-		expect(mocks.nativePlaybackSync.mock.lastCall?.[2]).toHaveLength(2);
 		fireEvent.click(screen.getByRole("button", { name: "complete-recording" }));
 
+		// Recorded from 2s with the cut 3..5 skipped: the first second of the take was spoken
+		// over 2..3, the other three over 5..8.
 		await waitFor(() => {
-			expect(useProjectStore.getState().document?.audioTracks).toHaveLength(1);
+			expect(useProjectStore.getState().document?.audioTracks).toHaveLength(2);
 		});
 		const updatedDocument = useProjectStore.getState().document;
 		if (!updatedDocument) throw new Error("voiceover document was not saved");
-		const [track] = updatedDocument.audioTracks;
-		expect(track).toMatchObject({
+		const tracks = [...updatedDocument.audioTracks].sort((a, b) => a.startMs - b.startMs);
+		expect(tracks[0]).toMatchObject({
 			assetId: "voice",
 			kind: "voiceover",
 			startMs: 2_000,
-			endMs: 6_000,
-			durationSec: 4,
+			endMs: 3_000,
+			offsetMs: 0,
 		});
-		expect(track).not.toHaveProperty("recordingPlaybackMap");
+		expect(tracks[1]).toMatchObject({
+			assetId: "voice",
+			kind: "voiceover",
+			startMs: 5_000,
+			endMs: 8_000,
+			offsetMs: 1_000,
+		});
+		// The export plays the take without a hole, on the film as cut.
 		expect(buildSceneDescription(updatedDocument).audioTracks).toMatchObject([
 			{ startSec: 2, trimStartSec: 0, trimEndSec: 1, kind: "voiceover" },
-			{ startSec: 3, trimStartSec: 3, trimEndSec: 4, kind: "voiceover" },
+			{ startSec: 3, trimStartSec: 1, trimEndSec: 4, kind: "voiceover" },
 		]);
 	});
 });
@@ -317,7 +330,10 @@ describe("paused voiceover preview", () => {
 		});
 		fireEvent.click(screen.getByText("pause-recording"));
 		expect(mocks.previewPause).toHaveBeenCalledOnce();
-		expect(screen.getByTestId("preview-recording-mode")).toHaveAttribute("data-unedited", "true");
+		expect(screen.getByTestId("preview-recording-mode")).toHaveAttribute(
+			"data-ignore-speed",
+			"true",
+		);
 		fireEvent.click(screen.getByText("seek-preview"));
 		fireEvent.click(screen.getByText("toggle-preview"));
 		expect(useProjectStore.getState().currentTimeSec).toBe(4);
@@ -328,11 +344,14 @@ describe("paused voiceover preview", () => {
 		expect(mocks.previewPlay).toHaveBeenCalledTimes(2);
 		fireEvent.click(screen.getByText("stop-recording"));
 		fireEvent.click(screen.getByText("complete-recording"));
-		await waitFor(() => expect(useProjectStore.getState().document?.audioTracks).toHaveLength(1));
-		expect(useProjectStore.getState().document?.audioTracks[0]).toMatchObject({
-			startMs: 2000,
-			endMs: 6000,
-		});
+		await waitFor(() => expect(useProjectStore.getState().document?.audioTracks).toHaveLength(2));
+		const placed = [...(useProjectStore.getState().document?.audioTracks ?? [])].sort(
+			(a, b) => a.startMs - b.startMs,
+		);
+		expect(placed.map((t) => [t.startMs, t.endMs, t.offsetMs])).toEqual([
+			[2000, 3000, 0],
+			[5000, 8000, 1000],
+		]);
 	});
 
 	it("re-pauses late playback if the take was stopped during an asynchronous resume", async () => {
@@ -355,7 +374,10 @@ describe("paused voiceover preview", () => {
 			finish();
 		});
 		expect(mocks.previewPause).toHaveBeenCalledTimes(3);
-		expect(screen.getByTestId("preview-recording-mode")).toHaveAttribute("data-unedited", "false");
+		expect(screen.getByTestId("preview-recording-mode")).toHaveAttribute(
+			"data-ignore-speed",
+			"false",
+		);
 	});
 
 	it("does not restart preview when a paused take has reached the timeline end", async () => {

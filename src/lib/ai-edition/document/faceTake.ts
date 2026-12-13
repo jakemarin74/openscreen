@@ -11,13 +11,17 @@
 // there first, the way an inserted word cuts its clip, so the face covers whole clips and
 // the footage on either side keeps whatever camera it had (or none).
 //
-// WHY THE OFFSET IS SOURCE-RELATIVE. A take is recorded against the RAW ruler: the shell
-// plays the unedited timeline while recording (no trims, no speed-ups), the same clock a
-// voiceover is placed on. On a clip, ruler second T plays source second
-// `sourceStart + (T - timelineStart)`, and the camera must be at `T - takeStart` then, so
-// `offset = sourceStart - timelineStart + takeStart`. That is a property of the clip's
-// media, not of where it sits, so a later move, trim or split keeps the face in step with
-// the screen exactly as the voiceover's own clip anchors keep the voice in step.
+// WHY THE OFFSET IS SOURCE-RELATIVE. A take is recorded against the EDITED film at 1x: the
+// shell skips cuts while recording, as normal preview does, but plays speed regions at 1x
+// (`voiceTake.ts`). So the take is laid out in pieces over the kept ruler, piece `i` playing
+// take second `fileStart_i` at ruler second `rawStart_i`. On a clip, ruler second T plays
+// source second `sourceStart + (T - timelineStart)`, and inside piece `i` the camera must be
+// at `T - (rawStart_i - fileStart_i)` then, so
+// `offset = sourceStart - timelineStart + (rawStart_i - fileStart_i)`. The clips are cut at
+// every piece edge first, so no clip spans a cut inside the take and one offset per clip is
+// exact. That is a property of the clip's media, not of where it sits, so a later move, trim
+// or split keeps the face in step with the screen exactly as the voiceover's own clip
+// anchors keep the voice in step.
 //
 // REPLACING. Recording over a stretch that already shows a face (an earlier face take, or
 // the camera recorded with the screen) replaces it for that stretch only, since the take's
@@ -26,13 +30,13 @@
 // (`faceTakeWindow`): two voices at once would be worse than either.
 
 import type { AxcutAsset, AxcutClip, AxcutDocument } from "../schema";
-import { createAudioTrack } from "../schema";
 import { patchEditorSettings } from "../store/editorSettings";
 import { isGeneratedAssetId, isStillAsset } from "../timeline/clip-parts";
-import { audioLanePills, placeAudioTrackInDocument } from "./audioTracks";
+import { audioLanePills } from "./audioTracks";
 import { createId } from "./ids";
 import { fanOutAnchors } from "./insertion";
 import { rederiveRegionMs, resequenceClips } from "./timeline";
+import { keptSecBetween, placeVoiceTake, takePlacement } from "./voiceTake";
 
 /** A take shorter than this is a slip of the finger, not a take. */
 export const FACE_TAKE_MIN_SEC = 0.25;
@@ -75,7 +79,8 @@ export type FaceTakeWindow =
 
 /**
  * Whether a face take may start at ruler second `startSec`, and how long it may run: to the
- * end of the timeline, or to where the next voiceover begins.
+ * end of the timeline, or to where the next voiceover begins. The length is in seconds of
+ * KEPT footage, the clock the take is recorded on (cuts are skipped while recording).
  */
 export function faceTakeWindow(document: AxcutDocument, startSec: number): FaceTakeWindow {
 	const end = rulerEndSec(document);
@@ -94,8 +99,14 @@ export function faceTakeWindow(document: AxcutDocument, startSec: number): FaceT
 		}
 		if (pill.startMs > startMs) limitSec = Math.min(limitSec, pill.startMs / 1000);
 	}
-	if (limitSec - startSec < FACE_TAKE_MIN_SEC) return { ok: false, reason: "narration-here" };
-	return { ok: true, maxDurationSec: limitSec - startSec };
+	const maxDurationSec = keptSecBetween(
+		document.timeline.clips,
+		document.timeline.trimRanges,
+		startSec,
+		limitSec,
+	);
+	if (maxDurationSec < FACE_TAKE_MIN_SEC) return { ok: false, reason: "narration-here" };
+	return { ok: true, maxDurationSec };
 }
 
 /**
@@ -138,25 +149,43 @@ export interface FaceTakeResult {
 }
 
 /**
- * Put a recorded face on the footage it was recorded over: ruler seconds
- * `startSec`..`startSec + durationSec`, clamped to the timeline. Null when no footage there
- * can carry a face (the caller says so; nothing is written).
+ * Put a recorded face on the footage it was recorded over: the kept footage from ruler second
+ * `startSec` on, for `durationSec` of it (`takePlacement`), clamped to the timeline. Footage
+ * inside a cut keeps whatever camera it had. Null when no footage there can carry a face (the
+ * caller says so; nothing is written).
  */
 export function applyFaceCamera(
 	document: AxcutDocument,
 	take: { startSec: number; durationSec: number; camera: FaceTakeCamera },
 ): FaceTakeResult | null {
-	const start = Math.max(0, take.startSec);
-	const end = Math.min(rulerEndSec(document), start + Math.max(0, take.durationSec));
-	if (end - start < FACE_TAKE_MIN_SEC) return null;
-	const split = splitClipAtRuler(splitClipAtRuler(document, start), end);
+	const rulerEnd = rulerEndSec(document);
+	const pieces = takePlacement(
+		document.timeline.clips,
+		document.timeline.trimRanges,
+		Math.max(0, take.startSec),
+		Math.max(0, take.durationSec),
+	)
+		.map((piece) => ({ ...piece, rawEndSec: Math.min(piece.rawEndSec, rulerEnd) }))
+		.filter((piece) => piece.rawEndSec - piece.rawStartSec > EPS);
+	const filmed = pieces.reduce((sum, piece) => sum + piece.rawEndSec - piece.rawStartSec, 0);
+	if (filmed < FACE_TAKE_MIN_SEC) return null;
+	// Cut at every piece edge, so no clip runs across a cut inside the take: each clip then
+	// plays one piece and one offset is exact for it.
+	const split = pieces.reduce(
+		(doc, piece) => splitClipAtRuler(splitClipAtRuler(doc, piece.rawStartSec), piece.rawEndSec),
+		document,
+	);
 	const clipIds: string[] = [];
 	let replaced = false;
 	const clips = split.timeline.clips.map((clip) => {
-		const overlap =
-			Math.min(clip.timelineEndSec, end) - Math.max(clip.timelineStartSec, start) > EPS;
+		const piece = pieces.find(
+			(p) =>
+				Math.min(clip.timelineEndSec, p.rawEndSec) -
+					Math.max(clip.timelineStartSec, p.rawStartSec) >
+				EPS,
+		);
 		const asset = assetOf(split, clip);
-		if (!overlap || !canCarryFace(clip, asset)) return clip;
+		if (!piece || !canCarryFace(clip, asset)) return clip;
 		if (clip.camera || (asset?.cameraTrack?.visible && asset.cameraTrack.sourcePath)) {
 			replaced = true;
 		}
@@ -165,7 +194,7 @@ export function applyFaceCamera(
 			...clip,
 			camera: {
 				sourcePath: take.camera.sourcePath,
-				offsetMs: faceCameraOffsetMs(clip, start),
+				offsetMs: faceCameraOffsetMs(clip, piece.rawStartSec - piece.fileStartSec),
 				...(take.camera.width ? { width: take.camera.width } : {}),
 				...(take.camera.height ? { height: take.camera.height } : {}),
 			},
@@ -194,17 +223,23 @@ export function applyFaceTake(
 		muteOriginal: boolean;
 	},
 ): FaceTakeResult | null {
+	// The voice is laid out against the clips as they were recorded over: splitting them for
+	// the face changes no ruler position and no cut, so the pieces are the same either way.
+	const pieces = takePlacement(
+		document.timeline.clips,
+		document.timeline.trimRanges,
+		Math.max(0, take.startSec),
+		Math.max(0, take.durationSec),
+	);
 	const faced = applyFaceCamera(document, take);
 	if (!faced) return null;
-	const track = createAudioTrack({
+	const voiced = placeVoiceTake(faced.document, {
 		assetId: take.voice.assetId,
 		durationSec: take.durationSec,
-		kind: "voiceover",
-		spanSec: take.durationSec,
-		timelineStartSec: Math.max(0, take.startSec),
 		label: take.voice.label,
+		pieces,
 	});
-	let next = placeAudioTrackInDocument(faced.document, track, () => createId("audio"), "create");
+	let next = voiced?.document ?? faced.document;
 	if (take.muteOriginal) next = patchEditorSettings(next, { recordingMuted: true });
 	return { ...faced, document: next };
 }

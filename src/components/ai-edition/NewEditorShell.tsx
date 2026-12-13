@@ -22,6 +22,7 @@ import {
 	removeDocumentWords,
 	setDocumentWordText,
 } from "@/lib/ai-edition/document/transcript";
+import { keptSecBetween, placeVoiceTake, takePlacement } from "@/lib/ai-edition/document/voiceTake";
 import { isModalOpen } from "@/lib/ai-edition/modalGuard";
 import type {
 	AxcutAudioTrack,
@@ -122,25 +123,25 @@ interface SeekTarget {
 // element set on every playhead tick.
 const NO_AUDIO_TRACKS: AxcutAudioTrack[] = [];
 
+/** Seconds of kept footage from ruler second `fromSec` to the end of the programme. */
+function keptSecToProgrammeEnd(doc: AxcutDocument, fromSec: number): number {
+	const end = doc.timeline.clips.reduce((max, c) => Math.max(max, c.timelineEndSec), 0);
+	return keptSecBetween(doc.timeline.clips, doc.timeline.trimRanges, fromSec, end);
+}
+
 function NativePlaybackSync({
 	visibleClips,
 	clips,
-	playUneditedTimeline,
 }: {
 	visibleClips: AxcutClip[];
 	clips: AxcutClip[];
-	playUneditedTimeline: boolean;
 }) {
 	const playing = useProjectStore((s) => s.playing);
 	const currentTimeSec = useProjectStore((s) => s.currentTimeSec);
-	// The native stream follows the edited timeline except while a voiceover records.
+	// The native stream follows the edited timeline, a voiceover take included: the take is
+	// narrated over the film as it will be exported, cuts skipped.
 	// `currentTimeSec` always stays on the raw ruler, including during playback.
-	useNativePlaybackSync(
-		playing,
-		currentTimeSec,
-		playUneditedTimeline ? clips : visibleClips,
-		clips,
-	);
+	useNativePlaybackSync(playing, currentTimeSec, visibleClips, clips);
 	return null;
 }
 
@@ -1161,12 +1162,12 @@ export function NewEditorShell() {
 	const openVoiceoverFlow = useCallback(() => {
 		const doc = useProjectStore.getState().document;
 		if (!doc) return;
-		const total = doc.timeline.clips.reduce((max, c) => Math.max(max, c.timelineEndSec), 0);
 		const playhead = useProjectStore.getState().currentTimeSec;
 		voiceoverStartSecRef.current = playhead;
 		// Recording stops itself at the end of the timeline: a take can never
-		// outlive the video it was recorded over.
-		setVoiceoverFlow({ maxDurationSec: Math.max(0.5, total - playhead) });
+		// outlive the video it was recorded over. Measured in kept footage, the
+		// clock the take runs on: cuts are skipped while recording.
+		setVoiceoverFlow({ maxDurationSec: Math.max(0.5, keptSecToProgrammeEnd(doc, playhead)) });
 	}, []);
 
 	// Silences the timeline's own audio tracks for the duration of a take — see
@@ -1199,10 +1200,11 @@ export function NewEditorShell() {
 			const playhead = useProjectStore.getState().currentTimeSec;
 			voiceoverStartSecRef.current = playhead;
 			if (doc) {
-				const total = doc.timeline.clips.reduce((max, c) => Math.max(max, c.timelineEndSec), 0);
 				// A face take also stops where the next narration starts: two voices at once.
 				const faceWindow = mode === "face" ? faceTakeWindow(doc, playhead) : null;
-				const maxDurationSec = faceWindow?.ok ? faceWindow.maxDurationSec : total - playhead;
+				const maxDurationSec = faceWindow?.ok
+					? faceWindow.maxDurationSec
+					: keptSecToProgrammeEnd(doc, playhead);
 				setVoiceoverFlow({ maxDurationSec: Math.max(0.5, maxDurationSec) });
 			}
 			setVoiceoverRecording(true);
@@ -1229,7 +1231,7 @@ export function NewEditorShell() {
 		voiceoverSeekEpochRef.current++;
 		cancelPendingPlaybackRef.current?.();
 		videoElement?.pause();
-		// Keep voiceoverRecording true: the take still owns the unedited clock and mute.
+		// Keep voiceoverRecording true: the take still owns the 1x clock and mute.
 	}, [videoElement]);
 
 	/** Resume the picture before the microphone, unless Stop superseded this request. */
@@ -1251,18 +1253,30 @@ export function NewEditorShell() {
 		return true;
 	}, [videoElement]);
 
-	/** Place saved audio at the original take anchor using active recording duration. */
+	/** Place saved audio from the original take anchor over the kept footage it was spoken
+	 *  over (cuts were skipped while recording), as ONE undo step. */
 	const handleVoiceoverReady = useCallback(
 		async (assetId: string, durationSec: number) => {
 			setVoiceoverFlow(null);
-			const startSec = voiceoverStartSecRef.current;
-			await tl.addAudioTrack(assetId, startSec, {
-				kind: "voiceover",
+			const doc = useProjectStore.getState().document;
+			if (!doc) return;
+			const placed = placeVoiceTake(doc, {
+				assetId,
 				durationSec,
-				spanSec: durationSec,
+				label: doc.assets.find((asset) => asset.id === assetId)?.label,
+				pieces: takePlacement(
+					doc.timeline.clips,
+					doc.timeline.trimRanges,
+					voiceoverStartSecRef.current,
+					durationSec,
+				),
 			});
+			if (!placed) return;
+			if (await saveDocument(placed.document, { history: true })) {
+				useProjectStore.getState().setSelectedAudioTrackId(placed.firstTrackId);
+			}
 		},
-		[tl],
+		[saveDocument],
 	);
 
 	/** A face take: the face in the webcam bubble, the voice as a voiceover, the recording's
@@ -1817,11 +1831,7 @@ export function NewEditorShell() {
 			className={v4.app}
 			style={{ gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}` }}
 		>
-			<NativePlaybackSync
-				visibleClips={visibleClips}
-				clips={clips}
-				playUneditedTimeline={voiceoverRecording}
-			/>
+			<NativePlaybackSync visibleClips={visibleClips} clips={clips} />
 			<EditorTopBar
 				mode={mode}
 				onModeChange={setMode}
@@ -1918,7 +1928,7 @@ export function NewEditorShell() {
 									clips={clips}
 									zoomRegions={tl.zoomRegions}
 									speedRegions={tl.speedRegions}
-									playUneditedTimeline={voiceoverRecording}
+									ignoreSpeedRegions={voiceoverRecording}
 									cameraFullscreenRegions={tl.cameraFullscreenRegions}
 									trimRanges={tl.trimRanges}
 									selectedZoomRegionId={tl.selection?.kind === "zoom" ? tl.selection.id : null}

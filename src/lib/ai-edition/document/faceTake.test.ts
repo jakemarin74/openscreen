@@ -57,6 +57,20 @@ const doc = (over: Partial<AxcutDocument> = {}): AxcutDocument =>
 		...over,
 	}) as unknown as AxcutDocument;
 
+const CUT_3_5 = {
+	id: "cut",
+	assetId: "a1",
+	clipId: "c1",
+	startSec: 3,
+	endSec: 5,
+	reason: "",
+	origin: "user" as const,
+};
+const withCut = (over: Partial<AxcutDocument> = {}): AxcutDocument => {
+	const d = doc(over);
+	return { ...d, timeline: { ...d.timeline, trimRanges: [CUT_3_5] } };
+};
+
 const CAMERA = { sourcePath: "/rec/face.webm", width: 1280, height: 720 };
 
 /** Camera second shown at ruler second `t`, as the compositor reads it. */
@@ -268,6 +282,47 @@ describe("splitClipAtRuler", () => {
 		const last = faced.timeline.clips[2];
 		const out = removeClip(faced, last.id);
 		expect(out.timeline.clips.map((c) => Boolean(c.camera))).toEqual([false, true]);
+	});
+});
+
+describe("a take recorded over a cut (cuts are skipped while recording)", () => {
+	it("lines the face up with the film as cut, on both sides of the cut", () => {
+		// Recorded from 2 for 4s: camera 0..1 over ruler 2..3, camera 1..4 over ruler 5..8.
+		const result = applyFaceCamera(withCut(), { startSec: 2, durationSec: 4, camera: CAMERA });
+		const d = result?.document as AxcutDocument;
+		expect(cameraSecAt(d, 2)).toBeCloseTo(0, 6);
+		expect(cameraSecAt(d, 2.5)).toBeCloseTo(0.5, 6);
+		expect(cameraSecAt(d, 5)).toBeCloseTo(1, 6);
+		expect(cameraSecAt(d, 7.5)).toBeCloseTo(3.5, 6);
+		expect(cameraSecAt(d, 9)).toBeNull();
+		// The cut still removes the same footage.
+		const segments = resolvePlaybackSegments(d.timeline.clips, d.timeline.trimRanges);
+		expect(segments.reduce((sum, c) => sum + c.timelineEndSec - c.timelineStartSec, 0)).toBeCloseTo(
+			8,
+			6,
+		);
+	});
+
+	it("measures the take window in kept footage", () => {
+		expect(faceTakeWindow(withCut(), 2)).toEqual({ ok: true, maxDurationSec: 6 });
+	});
+
+	it("places the voice after the cut where it was spoken", () => {
+		const d = withCut({ assets: [asset({ id: "a1" }), asset({ id: "vo", kind: "audio" })] });
+		const result = applyFaceTake(d, {
+			startSec: 2,
+			durationSec: 4,
+			camera: CAMERA,
+			voice: { assetId: "vo" },
+			muteOriginal: false,
+		});
+		const voice = (result?.document as AxcutDocument).audioTracks
+			.filter((t) => t.assetId === "vo")
+			.sort((a, b) => a.startMs - b.startMs);
+		expect(voice.map((t) => [t.startMs, t.endMs, t.offsetMs])).toEqual([
+			[2000, 3000, 0],
+			[5000, 8000, 1000],
+		]);
 	});
 });
 

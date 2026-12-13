@@ -88,7 +88,7 @@ interface PreviewCanvasProps {
 	clips: AxcutClip[];
 	zoomRegions?: AxcutZoomRegion[];
 	speedRegions?: SpeedRegion[];
-	playUneditedTimeline?: boolean;
+	ignoreSpeedRegions?: boolean;
 	cameraFullscreenRegions?: CameraFullscreenRegion[];
 	trimRanges?: AxcutTrimRange[];
 	/** Relayed to `VirtualPreview` so a clip carrying added words plays their extensions. */
@@ -333,7 +333,7 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 	// Full Camera: during a cameraFullscreen region the webcam takes the whole
 	// frame and eases back. Same `computeCameraFullscreenRect` call as both
 	// exporters and the native compositor, so all four animate identically.
-	const cameraFullscreenSpeedRegions = props.playUneditedTimeline
+	const cameraFullscreenSpeedRegions = props.ignoreSpeedRegions
 		? NO_SPEED_REGIONS
 		: props.speedRegions;
 	const cameraFullscreenProgress = useMemo(
@@ -472,7 +472,7 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 			    interactive-only layers (ZoomFocusOverlay, AnnotationLayer, webcam drag
 			    hitbox) still render on top as normal DOM so they stay clickable. No more
 			    dual preview path. */}
-			<NativeCompositorOverlay playUneditedTimeline={props.playUneditedTimeline} />
+			<NativeCompositorOverlay ignoreSpeedRegions={props.ignoreSpeedRegions} />
 			{layout?.screenRect ? (
 				<div className={styles.screenStage} style={screenStyle}>
 					{(() => {

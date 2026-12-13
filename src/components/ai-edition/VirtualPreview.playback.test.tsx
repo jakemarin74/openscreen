@@ -111,7 +111,7 @@ function mount(
 	clips: AxcutClip[],
 	trimRanges: AxcutTrimRange[] = [],
 	speedRegions: SpeedRegion[] = [],
-	playUneditedTimeline = false,
+	ignoreSpeedRegions = false,
 ) {
 	const onTimeChange = vi.fn();
 	const sources: VideoSource[] = [{ id: "a1", src: "file:///tmp/a1.mp4", label: "a1" }];
@@ -121,7 +121,7 @@ function mount(
 			clips={clips}
 			trimRanges={trimRanges}
 			speedRegions={speedRegions}
-			playUneditedTimeline={playUneditedTimeline}
+			ignoreSpeedRegions={ignoreSpeedRegions}
 			onTimeChange={onTimeChange}
 		/>,
 	);
@@ -302,7 +302,7 @@ describe("VirtualPreview playback across a clip boundary", () => {
 		expect(video.pauseCalls).toHaveLength(0);
 	});
 
-	it("plays through cuts at 1x while recording a voiceover", () => {
+	it("skips cuts but plays at 1x while recording a voiceover", () => {
 		const clips = [clip("clip_1", "a1", 0, 10, 0)];
 		const trims: AxcutTrimRange[] = [
 			{
@@ -322,9 +322,11 @@ describe("VirtualPreview playback across a clip boundary", () => {
 		video.seekTo(5);
 		tick();
 
-		expect(video.currentTime).toBe(5);
+		// Inside the cut: the take is narrated over the film as exported, so the cut is jumped
+		// exactly as in normal preview, while the speed-up is ignored.
+		expect(video.currentTime).toBe(6);
 		expect(element.playbackRate).toBe(1);
-		expect(reportedTimes(onTimeChange).at(-1)).toBeCloseTo(5, 5);
+		expect(reportedTimes(onTimeChange).at(-1)).toBeCloseTo(6, 5);
 	});
 });
 

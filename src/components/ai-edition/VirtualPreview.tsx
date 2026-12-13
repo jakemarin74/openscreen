@@ -466,8 +466,9 @@ interface VirtualPreviewProps {
 	zoomRegions?: AxcutZoomRegion[];
 	speedRegions?: SpeedRegion[];
 	trimRanges?: AxcutTrimRange[];
-	/** Play the raw timeline continuously while capturing a voiceover. */
-	playUneditedTimeline?: boolean;
+	/** Play at 1x while capturing a voiceover: cuts are still skipped, exactly as in normal
+	 *  preview, but speed regions are not applied (a take is narrated, and placed, at 1x). */
+	ignoreSpeedRegions?: boolean;
 	seekTarget?: {
 		timeSec: number;
 		isSource?: boolean;
@@ -508,7 +509,6 @@ interface VirtualPreviewProps {
 	rotation?: ClipRotation;
 }
 
-const NO_TRIM_RANGES: AxcutTrimRange[] = [];
 const NO_SPEED_REGIONS: SpeedRegion[] = [];
 
 export function VirtualPreview({
@@ -519,7 +519,7 @@ export function VirtualPreview({
 	zoomRegions = [],
 	speedRegions = [],
 	trimRanges = [],
-	playUneditedTimeline = false,
+	ignoreSpeedRegions = false,
 	seekTarget,
 	onTimeChange,
 	onLoadedMetadata,
@@ -533,8 +533,8 @@ export function VirtualPreview({
 	rotation = 0,
 }: VirtualPreviewProps) {
 	const { settings } = useEditorSettings();
-	const playbackTrimRanges = playUneditedTimeline ? NO_TRIM_RANGES : trimRanges;
-	const playbackSpeedRegions = playUneditedTimeline ? NO_SPEED_REGIONS : speedRegions;
+	const playbackTrimRanges = trimRanges;
+	const playbackSpeedRegions = ignoreSpeedRegions ? NO_SPEED_REGIONS : speedRegions;
 	// ponytail: an oversized, offset video inside .videoFrame's overflow:hidden
 	// box — the same "scale + negative-position the full frame, let the
 	// container clip the rest" technique the export renderer uses via a Pixi
