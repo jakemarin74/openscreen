@@ -45,6 +45,9 @@ type MacCursorEvent =
 			leftButtonDown?: boolean;
 			leftButtonPressed?: boolean;
 			leftButtonReleased?: boolean;
+			/** Where the press happened, from the event itself (screen points). */
+			leftDownX?: number;
+			leftDownY?: number;
 	  };
 
 const HELPER_NAME = "openscreen-macos-cursor-helper";
@@ -220,6 +223,25 @@ export async function requestMacCursorAccessibilityAccess(): Promise<MacCursorAc
 
 function normalizeCursorType(value: unknown): NativeCursorType | null {
 	return value === "arrow" || value === "pointer" || value === "text" ? value : null;
+}
+
+/** The press location the helper read from the mouse-down event, when it sent one. */
+export function readPressPoint(x: unknown, y: unknown): { x: number; y: number } | null {
+	return typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y)
+		? { x, y }
+		: null;
+}
+
+/**
+ * The screen point a sample records: the press location for a click when the helper sent one
+ * (an older helper does not), the pointer as read now otherwise.
+ */
+export function clickSamplePoint(
+	interactionType: "click" | "mouseup" | "move",
+	pressPoint: { x: number; y: number } | null,
+	current: { x: number; y: number },
+): { x: number; y: number } {
+	return interactionType === "click" && pressPoint ? pressPoint : current;
 }
 
 export class MacNativeCursorRecordingSession implements CursorRecordingSession {
@@ -421,6 +443,7 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 				payload.leftButtonDown === true,
 				payload.leftButtonPressed === true,
 				payload.leftButtonReleased === true,
+				readPressPoint(payload.leftDownX, payload.leftDownY),
 			);
 		}
 	}
@@ -432,8 +455,18 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 		leftButtonDown: boolean,
 		leftButtonPressed: boolean,
 		leftButtonReleased: boolean,
+		pressPoint: { x: number; y: number } | null = null,
 	) {
-		const cursor = screen.getCursorScreenPoint();
+		const interactionType =
+			leftButtonPressed || (leftButtonDown && !this.previousLeftButtonDown)
+				? "click"
+				: leftButtonReleased || (!leftButtonDown && this.previousLeftButtonDown)
+					? "mouseup"
+					: "move";
+		// A click lands where the button went down, not where the pointer is by the time this
+		// sample is read: the helper reports at most once a sample interval, and the hand is
+		// often already moving on.
+		const cursor = clickSamplePoint(interactionType, pressPoint, screen.getCursorScreenPoint());
 		const bounds =
 			this.boundsOverride ??
 			this.options.getDisplayBounds() ??
@@ -454,12 +487,6 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 		}
 		const visible =
 			this.consecutiveOutsideSamples < MacNativeCursorRecordingSession.OUTSIDE_HIDE_THRESHOLD;
-		const interactionType =
-			leftButtonPressed || (leftButtonDown && !this.previousLeftButtonDown)
-				? "click"
-				: leftButtonReleased || (!leftButtonDown && this.previousLeftButtonDown)
-					? "mouseup"
-					: "move";
 		this.previousLeftButtonDown = leftButtonDown;
 
 		this.samples.push({
