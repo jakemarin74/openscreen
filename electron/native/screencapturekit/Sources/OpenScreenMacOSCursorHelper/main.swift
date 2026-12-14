@@ -21,12 +21,19 @@ final class MouseButtonTracker {
 	private let lock = NSLock()
 	private var leftDownCount = 0
 	private var leftUpCount = 0
+	// Where the first left press since the last sample happened, from the event itself
+	// (global display points, top-left origin: the space of Electron's screen points). The
+	// pointer can travel a long way between the press and the next sample (up to one
+	// sample interval plus the pipe), so reading the position there put the click beside
+	// what was clicked.
+	private var leftDownLocation: CGPoint?
 	private var eventTap: CFMachPort?
 	private var runLoopSource: CFRunLoopSource?
 
 	struct Events {
 		let leftDownCount: Int
 		let leftUpCount: Int
+		let leftDownLocation: CGPoint?
 	}
 
 	func start() -> Bool {
@@ -41,7 +48,7 @@ final class MouseButtonTracker {
 			callback: { _, type, event, userInfo in
 				if let userInfo {
 					let tracker = Unmanaged<MouseButtonTracker>.fromOpaque(userInfo).takeUnretainedValue()
-					tracker.record(type)
+					tracker.record(type, at: event.location)
 				}
 				return Unmanaged.passUnretained(event)
 			},
@@ -68,13 +75,18 @@ final class MouseButtonTracker {
 	func consume() -> Events {
 		lock.lock()
 		defer { lock.unlock() }
-		let events = Events(leftDownCount: leftDownCount, leftUpCount: leftUpCount)
+		let events = Events(
+			leftDownCount: leftDownCount,
+			leftUpCount: leftUpCount,
+			leftDownLocation: leftDownLocation
+		)
 		leftDownCount = 0
 		leftUpCount = 0
+		leftDownLocation = nil
 		return events
 	}
 
-	private func record(_ type: CGEventType) {
+	private func record(_ type: CGEventType, at location: CGPoint) {
 		lock.lock()
 		defer { lock.unlock() }
 		if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -82,6 +94,9 @@ final class MouseButtonTracker {
 			return
 		}
 		if type == .leftMouseDown {
+			if leftDownLocation == nil {
+				leftDownLocation = location
+			}
 			leftDownCount += 1
 		} else if type == .leftMouseUp {
 			leftUpCount += 1
@@ -346,6 +361,8 @@ while true {
 			"leftButtonDown": leftButtonDown(),
 			"leftButtonPressed": mouseEvents.leftDownCount > 0,
 			"leftButtonReleased": mouseEvents.leftUpCount > 0,
+			"leftDownX": mouseEvents.leftDownLocation.map { Double($0.x) },
+			"leftDownY": mouseEvents.leftDownLocation.map { Double($0.y) },
 		])
 		Thread.sleep(forTimeInterval: Double(intervalMs) / 1000.0)
 	}

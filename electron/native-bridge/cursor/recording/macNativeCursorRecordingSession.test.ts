@@ -256,4 +256,42 @@ describe("MacNativeCursorRecordingSession capture bounds", () => {
 		expect(data.samples[2]).toMatchObject({ cx: 1, cy: 0, visible: false });
 		expect(data.samples[3]).toMatchObject({ cx: 0.5, cy: 0.5, visible: true });
 	});
+
+	it("records a click where the button went down, not where the pointer has moved on to", async () => {
+		// The press was at (700, 500); by the time the helper's sample is read the pointer is
+		// 120 px further right. The move after it, and a helper too old to send the press
+		// location, keep reading the pointer.
+		mocks.cursor = { x: 820, y: 500 };
+		const data = await recordWithHelper(
+			() => WINDOW_BOUNDS,
+			(emit) => {
+				emit({ ...click(1_100), leftDownX: 700, leftDownY: 500 });
+				emit({ type: "sample", timestampMs: 1_133, leftDownX: 300, leftDownY: 300 });
+				emit(click(1_200));
+			},
+		);
+
+		expect(data.samples[0]).toMatchObject({ cx: 0.5, cy: 0.5, interactionType: "click" });
+		expect(data.samples[1]).toMatchObject({ cx: 0.62, cy: 0.5 });
+		expect(data.samples[2]).toMatchObject({ cx: 0.62, cy: 0.5, interactionType: "click" });
+	});
+
+	it("re-normalizes a click's press point when the capture bounds arrive", async () => {
+		mocks.cursor = { x: 820, y: 500 };
+		const session = new MacNativeCursorRecordingSession({
+			getDisplayBounds: () => null,
+			maxSamples: 20,
+			sampleIntervalMs: 33,
+			startTimeMs: 1_000,
+		});
+		const pending = session.start();
+		await Promise.resolve();
+		helper.emitEvent({ type: "ready", timestampMs: 1_000 });
+		await pending;
+		helper.emitEvent({ ...click(1_100), leftDownX: 700, leftDownY: 500 });
+		session.updateCaptureBounds(WINDOW_BOUNDS);
+		const data = await session.stop();
+
+		expect(data.samples[0]).toMatchObject({ cx: 0.5, cy: 0.5, interactionType: "click" });
+	});
 });

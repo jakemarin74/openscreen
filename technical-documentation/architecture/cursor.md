@@ -12,7 +12,7 @@ Position telemetry is represented by `CursorTelemetryPoint` in `src/lib/cursorTe
 
 ## Rendering
 
-The native compositor draws the cursor in the preview and in the export alike. There is no preview overlay: the recorded cursor is part of the composited frame, read from the same cursor sidecar the export uses. The compositor in `crates/compositor/src/cursor.rs` interpolates raw samples, applies the same 240 Hz spring-style smoothing, and computes click-bounce timing (`cursor.rs:126-196`). Preview and export therefore consume the same telemetry and cursor rules rather than maintaining independent cursor tracks.
+The native compositor draws the cursor in the preview and in the export alike. There is no preview overlay: the recorded cursor is part of the composited frame, read from the same cursor sidecar the export uses. The compositor in `crates/compositor/src/cursor.rs` interpolates raw samples, applies the same 240 Hz spring-style smoothing, and computes click-bounce timing (`cursor.rs:126-196`). Preview and export therefore consume the same telemetry and cursor rules rather than maintaining independent cursor tracks. The drawn cursor reads the smoothed track one spring lag ahead (`CursorTrack::drawn_at`, lag `damping / stiffness` minus one grid step): a spring drawn as is trails a moving pointer by that lag (95 ms at the factory smoothing, 171 ms at 0.5), so the tip pointed where the pointer had been. The read-ahead stops short of cuts and hidden phases, and the auto-focus camera keeps the unshifted track. On macOS a click sample records the press location from the mouse-down event (`leftDownX`/`leftDownY` from the cursor helper), not the pointer position when the sample is read.
 
 ```mermaid
 flowchart LR

@@ -59,6 +59,14 @@ pub struct CursorTrack {
     /// `CURSOR_SAMPLE_INTERVAL_MS` côté Electron), donc n'enregistrer que les
     /// transitions garde cette liste minuscule et rend `type_at` trivial.
     types: std::sync::Arc<Vec<(f32, String)>>,
+    /// How far the drawn cursor reads ahead of `t` on a smoothed track (`drawn_at`): the spring's
+    /// steady-state lag, `damping / stiffness` seconds (0 on a raw track). A spring drawn as is
+    /// trails a moving pointer by exactly that (95 ms at the factory smoothing, 171 ms at 0.5),
+    /// so the tip pointed where the pointer WAS, not at what the footage shows it over.
+    lead_s: f32,
+    /// The cuts the drawn spring restarts at (`smoothed_with_breaks`), sorted. `drawn_at` never
+    /// reads ahead across one: the track after a cut is another piece of footage.
+    breaks: std::sync::Arc<Vec<f32>>,
     /// Les vues du suivi à zone morte déjà rejouées, par `(t0, fin, échelle)` : une par région auto
     /// (`follow_in_view`). Partagé entre clones, qui ont les mêmes échantillons.
     view_cache:
@@ -180,6 +188,8 @@ impl CursorTrack {
             click_points: std::sync::Arc::new(click_points),
             visibility: std::sync::Arc::new(visibility),
             types: std::sync::Arc::new(types),
+            lead_s: 0.0,
+            breaks: Default::default(),
             view_cache: Default::default(),
         }
     }
@@ -207,6 +217,8 @@ impl CursorTrack {
             ),
             visibility: self.visibility.clone(),
             types: self.types.clone(),
+            lead_s: self.lead_s,
+            breaks: self.breaks.clone(),
             view_cache: Default::default(),
         }
     }
@@ -423,7 +435,34 @@ impl CursorTrack {
         sample_at(&self.samples, t)
     }
 
-    /// `at(t)`, ramenée sur la position brute de chaque clic autour de lui : la pointe du curseur
+    /// Where the drawn cursor is at `t` between clicks: `at(t + lead_s)`, the smoothed track read
+    /// one spring lag ahead, so a pointer moving at a steady speed is drawn where it is rather than
+    /// where it was `lead_s` ago. The smoothing still rounds starts, stops and jitter; it no
+    /// longer delays them. The read-ahead stops just short of the next cut (`breaks`) and the next
+    /// visibility change: past either, the track is footage this frame does not show. On a raw
+    /// track (`lead_s` = 0) this is `at(t)`.
+    ///
+    /// Only the drawn cursor reads ahead. The auto-focus camera (`follow_at`, `follow_in_view`),
+    /// auto-hide and click times keep the track as it is.
+    pub fn drawn_at(&self, t: f32) -> Option<(f32, f32)> {
+        if !(self.lead_s > 0.0) {
+            return self.at(t);
+        }
+        // Just short of the boundary, so the read lands on the run `t` is in, not the next one.
+        const EDGE_S: f32 = 1e-4;
+        let mut ahead = t + self.lead_s;
+        let next_break = self.breaks.partition_point(|&b| b <= t);
+        if let Some(&b) = self.breaks.get(next_break) {
+            ahead = ahead.min(b - EDGE_S);
+        }
+        let next_change = self.visibility.partition_point(|&(tc, _)| tc <= t);
+        if let Some(&(tc, _)) = self.visibility.get(next_change) {
+            ahead = ahead.min(tc - EDGE_S);
+        }
+        self.at(ahead.max(t))
+    }
+
+    /// `drawn_at(t)`, ramenée sur la position brute de chaque clic autour de lui : la pointe du curseur
     /// modélisé doit toucher le pixel cliqué. Sur une piste lissée, le ressort traîne derrière la
     /// souris et le contact tombait à côté de la cible ; sans lissage, la piste brute dérive pendant
     /// le contact dès que la souris repart.
@@ -436,7 +475,7 @@ impl CursorTrack {
     /// l'approche suivante se partagent l'écart à parts égales. Continue en `t` ; hors de ces
     /// fenêtres, `at(t)` à l'identique.
     pub fn pinned_at(&self, t: f32) -> Option<(f32, f32)> {
-        let (mut x, mut y) = self.at(t)?;
+        let (mut x, mut y) = self.drawn_at(t)?;
         let lo = self
             .clicks
             .partition_point(|&tc| tc <= t - PIN_HOLD_S - PIN_RELEASE_S);
@@ -536,7 +575,7 @@ impl CursorTrack {
         if self.samples.len() < 2 || factor <= 0.0 {
             return self.clone();
         }
-        const STEP_S: f32 = 1.0 / 240.0;
+        const STEP_S: f32 = SPRING_STEP_S;
         let start = self.samples[0].0;
         let end = self.samples[self.samples.len() - 1].0;
         let step_count = (((end - start) / STEP_S).round() as usize).max(1);
@@ -597,6 +636,7 @@ impl CursorTrack {
             click_points: self.click_points.clone(),
             visibility: self.visibility.clone(),
             types: self.types.clone(),
+            lead_s: spring_lag_s(factor),
             ..CursorTrack::new_with_visibility(samples, Vec::new(), Vec::new(), Vec::new())
         }
     }
@@ -618,7 +658,7 @@ impl CursorTrack {
         if self.samples.len() < 2 || factor <= 0.0 {
             return camera;
         }
-        const STEP_S: f32 = 1.0 / 240.0;
+        const STEP_S: f32 = SPRING_STEP_S;
         let start = self.samples[0].0;
         let end = self.samples[self.samples.len() - 1].0;
         let mut breaks: Vec<f32> =
@@ -704,7 +744,11 @@ impl CursorTrack {
                 drawn.push((b, x, y));
             }
         }
-        CursorTrack { samples: std::sync::Arc::new(drawn), ..camera }
+        CursorTrack {
+            samples: std::sync::Arc::new(drawn),
+            breaks: std::sync::Arc::new(breaks),
+            ..camera
+        }
     }
 
     /// Compare the inputs to smoothing, excluding the derived view cache.
@@ -862,6 +906,22 @@ fn spring_step(
     let accel = (-stiffness * (x - target) - damping * v) / mass;
     let v = v + accel * step_s;
     (x + v * step_s, v)
+}
+
+/// The grid the cursor spring is integrated on (`smoothed`, `smoothed_with_breaks`).
+const SPRING_STEP_S: f32 = 1.0 / 240.0;
+
+/// The steady-state lag of the cursor spring at `smoothing_factor`, in seconds: a spring
+/// `m·x'' + c·x' + k·(x − p) = 0` chasing a pointer `p` at constant speed `v` settles at
+/// `x = p − v·c/k`, i.e. `c/k` seconds behind it, whatever the mass. The semi-implicit Euler step
+/// (`spring_step`) moves the position with the velocity it has just updated, which takes one grid
+/// step off that lag. 0 when smoothing is off (`smoothed` returns the raw track).
+pub(crate) fn spring_lag_s(smoothing_factor: f32) -> f32 {
+    if !(smoothing_factor > 0.0) {
+        return 0.0;
+    }
+    let (stiffness, damping, _) = cursor_spring_config(smoothing_factor);
+    (damping / stiffness - SPRING_STEP_S).max(0.0)
 }
 
 /// Port direct de `getCursorSpringConfig` (TS) → (stiffness, damping, mass). N'accepte que
@@ -1247,6 +1307,64 @@ mod tests {
         }
     }
 
+    /// The spring's steady lag is `damping / stiffness`: 95 ms at the factory smoothing (0.3),
+    /// 171 ms at Demo mode's 0.5, none when smoothing is off.
+    #[test]
+    fn the_spring_lag_is_damping_over_stiffness() {
+        assert_eq!(spring_lag_s(0.0), 0.0);
+        assert!((spring_lag_s(0.3) - (0.0953 - SPRING_STEP_S)).abs() < 1e-3, "{}", spring_lag_s(0.3));
+        assert!((spring_lag_s(0.5) - (0.1706 - SPRING_STEP_S)).abs() < 1e-3, "{}", spring_lag_s(0.5));
+        assert_eq!(CursorTrack::new(vec![(0.0, 0.1, 0.1), (1.0, 0.9, 0.9)], vec![], vec![]).smoothed(0.0).lead_s, 0.0);
+    }
+
+    /// A pointer crossing the screen at a steady speed: the smoothed track itself trails it by the
+    /// spring lag (at 0.5, 0.4 widths a second, ~68 px of a 1000 px frame), while the drawn cursor
+    /// (`drawn_at`, and `pinned_at` away from clicks) sits on it.
+    #[test]
+    fn the_drawn_cursor_sits_on_a_steadily_moving_pointer() {
+        let x = |t: f32| 0.1 + 0.4 * t;
+        // Two seconds of telemetry.
+        let samples: Vec<_> = (0..=60).map(|i| i as f32 / 30.0).map(|t| (t, x(t), 0.5)).collect();
+        let raw = CursorTrack::new(samples, vec![], vec![]);
+        for factor in [0.3, 0.5, 1.0] {
+            let track = raw.smoothed(factor);
+            // Once the spring has left its start at rest, and before the end of the telemetry.
+            for t in [1.0, 1.3, 1.6] {
+                let trailing = x(t) - track.at(t).unwrap().0;
+                let drawn = track.drawn_at(t).unwrap().0;
+                assert!(trailing > 0.3 * spring_lag_s(factor), "{factor} at {t}: the spring trails by {trailing}");
+                assert!((drawn - x(t)).abs() < 2e-3, "{factor} at {t}: drawn {drawn}, pointer {}", x(t));
+                assert_eq!(track.pinned_at(t), track.drawn_at(t));
+            }
+        }
+    }
+
+    /// The read-ahead never crosses a cut: up to the cut the drawn cursor is the outgoing clip's,
+    /// not the next clip's pointer shown early.
+    #[test]
+    fn the_drawn_cursor_does_not_read_across_a_cut() {
+        let x = |t: f32| if t <= 2.0 + 1e-4 { 0.2 } else { 0.8 };
+        let samples: Vec<_> = (0..=120).map(|i| i as f32 / 30.0).map(|t| (t, x(t), 0.5)).collect();
+        let raw = CursorTrack::new(samples, vec![], vec![]);
+        let track = raw.smoothed_with_breaks(0.5, &[2.0]);
+        for t in [1.9, 1.95, 1.99] {
+            let (drawn, _) = track.drawn_at(t).unwrap();
+            assert!(drawn < 0.25, "at {t} the next clip leaks in: {drawn}");
+        }
+        assert!(track.drawn_at(2.2).unwrap().0 > 0.5, "after the cut, the new clip");
+    }
+
+    /// Nor a phase where the recording hides the cursor.
+    #[test]
+    fn the_drawn_cursor_does_not_read_into_a_hidden_phase() {
+        let samples: Vec<_> = (0..=60).map(|i| i as f32 / 30.0).map(|t| (t, if t <= 1.0 + 1e-4 { 0.2 } else { 0.9 }, 0.5)).collect();
+        let raw = CursorTrack::new_with_visibility(samples, vec![], vec![], vec![(1.0, false)]);
+        let track = raw.smoothed(0.5);
+        for t in [0.9, 0.95, 0.99] {
+            assert!(track.drawn_at(t).unwrap().0 < 0.25, "at {t}");
+        }
+    }
+
     /// `pinned_at` pose le curseur sur le point BRUT du clic pendant le contact, même quand la
     /// piste lissée traîne loin derrière, reste continue, et rend `at()` loin des clics.
     #[test]
@@ -1268,9 +1386,9 @@ mod tests {
                 let t = 1.0 + ms as f32 / 1000.0;
                 assert_eq!(track.pinned_at(t), Some(clicked), "{ms} ms après le clic");
             }
-            // Loin des clics : la piste telle quelle.
+            // Loin des clics : la piste dessinée telle quelle (`drawn_at`, lue une latence en avant).
             for t in [0.5, 0.74, 1.36, 1.8] {
-                assert_eq!(track.pinned_at(t), track.at(t), "t = {t}");
+                assert_eq!(track.pinned_at(t), track.drawn_at(t), "t = {t}");
             }
             // Continue : pas de saut d'une milliseconde à l'autre.
             for k in 0..2000 {
