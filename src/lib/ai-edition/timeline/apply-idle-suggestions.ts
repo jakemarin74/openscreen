@@ -1,14 +1,14 @@
 // Apply "speed up dead time" suggestions to a document through the editor's existing
-// systems: a speed region (clip-anchored, `legacyEditor.speedRegions`) or a trim
-// (clip-anchored `timeline.trimRanges`). Preview, export and undo already know both.
+// systems: a speed region (clip-anchored, `legacyEditor.speedRegions`) or a ripple cut
+// (`document/rippleCut.ts`). Preview, export and undo already know both.
 // Pure: the caller saves the result as one history step.
 
 import { createId } from "../document/ids";
+import { rippleDeleteRawSpans } from "../document/rippleCut";
 import { readSpeedRegions } from "../document/timeline";
 import type { AxcutDocument } from "../schema";
 import { IDLE_SPEED, type IdleSuggestion } from "./idle-stretches";
 import { anchorRegionsWithDerivedMs } from "./timelineMap";
-import { ventilateTimelineSpanToTrims } from "./trim-mapping";
 
 export type IdleAction = "speed" | "cut";
 
@@ -43,22 +43,9 @@ export function applyIdleSuggestions(
 		return { ...document, legacyEditor: { ...legacy, speedRegions: [...prev, ...added] } };
 	}
 
-	const trims = spans.flatMap((s) =>
-		ventilateTimelineSpanToTrims(s.startSec, s.endSec, clips).map((range) => ({
-			id: makeId("trim"),
-			assetId: range.assetId,
-			clipId: range.clipId,
-			startSec: range.sourceStartSec,
-			endSec: range.sourceEndSec,
-			reason: "idle",
-			origin: "user" as const,
-		})),
-	);
-	if (trims.length === 0) return document;
-	return {
-		...document,
-		timeline: { ...document.timeline, trimRanges: [...document.timeline.trimRanges, ...trims] },
-	};
+	// "Cut" takes the stretches out of the timeline (a ripple cut, one pass, one undo step):
+	// later footage slides left and the ruler gets shorter.
+	return rippleDeleteRawSpans(document, spans);
 }
 
 /** The existing speed regions in the shape `buildIdleSuggestions` takes. */

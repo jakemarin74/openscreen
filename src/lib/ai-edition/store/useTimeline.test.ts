@@ -1624,7 +1624,33 @@ describe("useTimeline.clearTimeline", () => {
 	// every region is schema-valid by construction.
 	const addOf: Record<EditKind, (tl: Timeline) => Promise<unknown>> = {
 		zoom: (tl) => tl.addZoom(),
-		trim: (tl) => tl.addTrim(),
+		// An overlay cut, as projects made before ripple cuts hold them: the scissors now take
+		// the stretch out of the timeline instead, which leaves no region to clear.
+		trim: async () => {
+			const doc = useProjectStore.getState().document as AxcutDocument;
+			const clip = doc.timeline.clips[0];
+			await useProjectStore.getState().saveDocument(
+				{
+					...doc,
+					timeline: {
+						...doc.timeline,
+						trimRanges: [
+							...doc.timeline.trimRanges,
+							{
+								id: "trim_legacy",
+								assetId: clip.assetId,
+								clipId: clip.id,
+								startSec: clip.sourceStartSec + 0.5,
+								endSec: clip.sourceStartSec + 1,
+								reason: "",
+								origin: "user",
+							},
+						],
+					},
+				},
+				{ history: true },
+			);
+		},
 		annotation: (tl) => tl.addAnnotation(),
 		speed: (tl) => tl.addSpeed(),
 		layout: (tl) => tl.addLayoutChange("no-webcam", 2),
@@ -2224,18 +2250,23 @@ describe("useTimeline is not re-rendered by playhead ticks", () => {
 	});
 
 	// Pasting a copied trim is exactly this call: a trim carries no properties, so
-	// all a copy holds is its length, and paste recreates one that long at the
-	// playhead. Same primitive the toolbar's cut button uses.
-	it("creates a trim of the requested length", async () => {
+	// all a copy holds is its length, and paste cuts that much at the playhead. Same
+	// primitive the toolbar's cut button uses: a ripple cut, so the ruler gets shorter.
+	it("cuts the requested length out of the timeline at the playhead", async () => {
 		const { result } = renderTimeline();
+		const rulerEnd = () =>
+			Math.max(
+				...(useProjectStore.getState().document?.timeline.clips ?? []).map((c) => c.timelineEndSec),
+			);
+		const before = rulerEnd();
 		act(() => {
 			useProjectStore.getState().setCurrentTime(3);
 		});
 		await act(async () => {
 			await result.current.addTrim(1.25);
 		});
-		const trim = useProjectStore.getState().document?.timeline.trimRanges.at(-1);
-		expect((trim?.endSec ?? 0) - (trim?.startSec ?? 0)).toBeCloseTo(1.25, 6);
+		expect(rulerEnd()).toBeCloseTo(before - 1.25, 6);
+		expect(useProjectStore.getState().document?.timeline.trimRanges).toEqual([]);
 	});
 
 	// The timeline's toolbar passes a duration worth a fixed number of pixels at

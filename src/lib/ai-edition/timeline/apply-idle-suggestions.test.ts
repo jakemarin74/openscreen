@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readSpeedRegions, resolvePlaybackSegments } from "../document/timeline";
+import { readSpeedRegions } from "../document/timeline";
 import { type AxcutDocument, createEmptyDocument } from "../schema";
 import { applyIdleSuggestions, speedSpansOf } from "./apply-idle-suggestions";
 import { buildIdleSuggestions } from "./idle-stretches";
@@ -89,30 +89,29 @@ describe("applyIdleSuggestions", () => {
 		]);
 	});
 
-	it("cuts with clip-anchored trims that playback skips", () => {
+	it("cuts by taking the stretches out of the timeline (ripple)", () => {
 		const next = applyIdleSuggestions(
 			documentWithTwoClips(),
-			[{ startSec: 12, endSec: 15 }],
+			[
+				{ startSec: 2, endSec: 4 },
+				{ startSec: 12, endSec: 15 },
+			],
 			"cut",
 			ids,
 		);
-		expect(next.timeline.trimRanges).toEqual([
-			expect.objectContaining({
-				assetId: "asset_1",
-				clipId: "clip_2",
-				startSec: 12,
-				endSec: 15,
-				origin: "user",
-			}),
-		]);
-		const kept = resolvePlaybackSegments(next.timeline.clips, next.timeline.trimRanges).map((s) => [
-			s.sourceStartSec,
-			s.sourceEndSec,
-		]);
-		expect(kept).toEqual([
-			[0, 10],
-			[10, 12],
-			[15, 20],
+		// No overlay cut: the footage is gone from the clips and the ruler is 5s shorter.
+		expect(next.timeline.trimRanges).toEqual([]);
+		expect(
+			next.timeline.clips.map((c) => [
+				c.sourceStartSec,
+				c.sourceEndSec,
+				c.timelineStartSec,
+				c.timelineEndSec,
+			]),
+		).toEqual([
+			[0, 2, 0, 2],
+			[4, 12, 2, 10],
+			[15, 20, 10, 15],
 		]);
 	});
 

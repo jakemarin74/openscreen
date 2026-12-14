@@ -35,6 +35,7 @@ import {
 	setLayoutPreset as setLayoutPresetInDocument,
 } from "../document/layout";
 import { resolveAspectRatioValue } from "../document/outputFormat";
+import { rippleDeleteRawSpan } from "../document/rippleCut";
 import {
 	clearEditRegions,
 	countEditRegions,
@@ -83,7 +84,7 @@ import {
 	resolvePillIds,
 	resolveRegionIds,
 } from "../timeline/timelineMap";
-import { dropTrimPillsByIds, resolveTimelineSpanToTrim } from "../timeline/trim-mapping";
+import { dropTrimPillsByIds } from "../timeline/trim-mapping";
 import { MAX_ZOOM_SCALE, MIN_ZOOM_SCALE } from "../timeline/zoom-scale";
 import type { AutoZoomSuggestion } from "../timeline/zoom-suggestions";
 import { getEditorSettings } from "./editorSettings";
@@ -552,44 +553,21 @@ export function useTimeline() {
 		[projectId, saveDocument],
 	);
 
+	// The scissors (toolbar, T, a pasted cut): take `durationSec` at the playhead OUT of the
+	// timeline. A ripple cut, not an overlay: the clip is cut at both ends, the middle leaves,
+	// everything after slides left and the ruler gets shorter (`rippleCut.ts`). Pulling the
+	// edge of the clip either side back out restores the footage. Overlay cuts already in a
+	// project keep working as they always did; only new cuts ripple.
 	const addTrim = useCallback(
 		async (durationSec = DEFAULT_NEW_REGION_SEC) => {
-			if (!document) return;
-			// Insert a 2s trim at the playhead in *timeline* time, then resolve it
-			// down to the correct clip's asset + source-time. Writing currentTimeSec
-			// straight into startSec (as before) only happened to be right for an
-			// identity single-clip project — for trimmed/reordered clips it landed
-			// the trim at the wrong source position.
+			const doc = useProjectStore.getState().document;
+			if (!doc) return false;
 			const playhead = playheadSec();
-			const end = playhead + durationSec;
-			const resolved = resolveTimelineSpanToTrim(playhead, end, document.timeline.clips);
-			const asset =
-				document.assets.find((a) => a.id === document.project.primaryAssetId) ?? document.assets[0];
-			if (!resolved && !asset) return;
-			const next: AxcutDocument = {
-				...document,
-				timeline: {
-					...document.timeline,
-					trimRanges: [
-						...document.timeline.trimRanges,
-						{
-							id: createId("trim"),
-							assetId: resolved?.assetId ?? asset!.id,
-							// The carrier clip, so the cut lands on THAT clip and not on every clip
-							// sharing its media (see `trimAppliesToClip`). Absent only in the
-							// no-clip fallback below, where there is no clip to name.
-							...(resolved ? { clipId: resolved.clipId } : {}),
-							startSec: resolved?.sourceStartSec ?? playhead,
-							endSec: resolved?.sourceEndSec ?? end,
-							reason: "manual",
-							origin: "user" as const,
-						},
-					],
-				},
-			};
-			await saveDocument(next, { history: true });
+			const next = rippleDeleteRawSpan(doc, playhead, playhead + durationSec);
+			if (next === doc) return false;
+			return saveDocument(next, { history: true });
 		},
-		[document, saveDocument],
+		[saveDocument],
 	);
 
 	const addAnnotation = useCallback(

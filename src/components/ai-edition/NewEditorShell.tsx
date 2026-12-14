@@ -10,7 +10,7 @@ import {
 } from "@/lib/ai-edition/document/audioTracks";
 import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
 import { applyFaceTake, faceTakeWindow } from "@/lib/ai-edition/document/faceTake";
-import { createId } from "@/lib/ai-edition/document/ids";
+import { rippleDeleteRawSpan } from "@/lib/ai-edition/document/rippleCut";
 import type { TakeTarget } from "@/lib/ai-edition/document/takeTarget";
 import {
 	documentAfterProbedDuration,
@@ -45,14 +45,9 @@ import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
 import { useSequentialTimelineOps } from "@/lib/ai-edition/store/useSequentialTimelineOps";
 import { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import { isGeneratedAssetId } from "@/lib/ai-edition/timeline/clip-parts";
-import { mergeCloseCuts } from "@/lib/ai-edition/timeline/cut-breath";
 import { newRegionDurationSec } from "@/lib/ai-edition/timeline/newRegionDuration";
 import { REGION_ROW_STEP_PX } from "@/lib/ai-edition/timeline/regionTracks";
-import {
-	dropTrimPillsByIds,
-	trimAppliesToClip,
-	ventilateTimelineSpanToTrims,
-} from "@/lib/ai-edition/timeline/trim-mapping";
+import { dropTrimPillsByIds } from "@/lib/ai-edition/timeline/trim-mapping";
 import {
 	locateVirtualPosition,
 	totalVirtualDuration,
@@ -796,44 +791,23 @@ export function NewEditorShell() {
 	// the latter reads `useProjectStore.getState().document` unqueued, so correcting a word
 	// and immediately cutting the next one would let the word edit overwrite the cut. That
 	// is exactly the failure this chain exists to prevent.
+	//
+	// A RIPPLE cut since the overlay model was retired for new cuts: the words' stretch leaves
+	// the timeline and everything after slides left (`rippleCut.ts`). Undo puts it back.
 	const handleTrimTimelineSpan = useCallback(
-		(startSec: number, endSec: number, reason: string) => {
+		(startSec: number, endSec: number, _reason: string) => {
 			void enqueueTimelineWrite(async () => {
 				const doc = useProjectStore.getState().document;
 				if (!doc) return;
-				const ranges = ventilateTimelineSpanToTrims(startSec, endSec, doc.timeline.clips);
-				if (ranges.length === 0) {
+				const next = rippleDeleteRawSpan(doc, startSec, endSec);
+				if (next === doc) {
 					// No nearest-clip fallback. A span over a gap, or past the last clip, names
 					// no film — cutting the closest thing instead would remove something the
 					// user never pointed at.
 					toast.error(te("errors.trimNoFilm"));
 					return;
 				}
-				const rows = ranges.map((range) => {
-					// No one-frame flash between this cut and one already on the same clip.
-					const merged = mergeCloseCuts(
-						{ startSec: range.sourceStartSec, endSec: range.sourceEndSec },
-						doc.timeline.trimRanges.filter((t) =>
-							trimAppliesToClip(t, { id: range.clipId, assetId: range.assetId }),
-						),
-						doc.assets.find((a) => a.id === range.assetId)?.video?.fps,
-					);
-					return {
-						id: createId("trim"),
-						assetId: range.assetId,
-						clipId: range.clipId,
-						...merged,
-						reason,
-						origin: "user" as const,
-					};
-				});
-				await saveDocument(
-					{
-						...doc,
-						timeline: { ...doc.timeline, trimRanges: [...doc.timeline.trimRanges, ...rows] },
-					},
-					{ history: true },
-				);
+				await saveDocument(next, { history: true });
 			});
 		},
 		[enqueueTimelineWrite, saveDocument, te],
