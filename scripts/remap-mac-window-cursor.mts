@@ -50,10 +50,13 @@ function probeSize(video: string): { width: number; height: number } {
 	return { width, height };
 }
 
-/** Rightmost and lowest non-black pixel over a few frames: the drawn content box. */
+/**
+ * Rightmost non-black pixel over a few frames: the drawn content's width. The padding this
+ * repairs is on the right only (the content is scaled to fit the height), so the content fills
+ * the full height; measuring the bottom too would mistake a dark page footer for padding.
+ */
 function measureContent(video: string, width: number, height: number) {
 	let right = 0;
-	let bottom = 0;
 	for (const seconds of [0.5, 2, 5]) {
 		let frame: Buffer;
 		try {
@@ -87,15 +90,9 @@ function measureContent(video: string, width: number, height: number) {
 					break;
 				}
 			}
-			for (let x = 0; x < width && y > bottom; x += 4) {
-				if (frame[y * width + x] > BLACK_THRESHOLD) {
-					bottom = y;
-					break;
-				}
-			}
 		}
 	}
-	return { contentWidth: right + 1, contentHeight: bottom + 1 };
+	return { contentWidth: right + 1, contentHeight: height };
 }
 
 const video = process.argv[2];
@@ -127,7 +124,11 @@ const { window, geometry } = legacyWindowTakeGeometry(
 	measured.contentHeight,
 );
 const bounds = macWindowVideoBounds(window, geometry);
-const data = JSON.parse(readFileSync(sidecar, "utf8")) as {
+// Always map from the original samples: a second run must not shift the cursor again, nor
+// overwrite the backup with already-mapped samples.
+const backup = `${sidecar}.orig`;
+const source = existsSync(backup) ? backup : sidecar;
+const data = JSON.parse(readFileSync(source, "utf8")) as {
 	samples: Array<{ cx: number; cy: number }>;
 };
 for (const sample of data.samples) {
@@ -139,9 +140,11 @@ console.log(
 	`Content ${measured.contentWidth}x${measured.contentHeight} of ${width}x${height} px, scale ${geometry.contentScale.toFixed(4)}; ${data.samples.length} samples re-mapped.`,
 );
 if (process.argv.includes("--write")) {
-	copyFileSync(sidecar, `${sidecar}.orig`);
+	if (!existsSync(backup)) {
+		copyFileSync(sidecar, backup);
+	}
 	writeFileSync(sidecar, JSON.stringify(data));
-	console.log(`Wrote ${sidecar} (original kept as ${sidecar}.orig).`);
+	console.log(`Wrote ${sidecar} from ${source} (original kept as ${backup}).`);
 } else {
 	console.log("Dry run: pass --write to rewrite the sidecar.");
 }
