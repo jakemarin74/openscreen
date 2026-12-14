@@ -9860,6 +9860,76 @@ mod tests {
         println!("pire écart au contact : {worst:.4} px");
     }
 
+    /// The flat sprite's tip (its hotspot) is on the pixel the recorded pointer is over, under the
+    /// zoomed and padded golden scene, at every cursor size and smoothing, while the pointer moves
+    /// at a steady speed. Before the drawn cursor read ahead by the spring lag (`drawn_at`), the
+    /// tip trailed it: by 63 px here at Demo mode's smoothing (0.5), more on a quick gesture.
+    #[test]
+    fn the_flat_tip_is_on_the_moving_pointer_at_every_size() {
+        let cfg = crate::config::all().pop().expect("cfg");
+        let mut scene = Scene::from_json(zoomed_golden_scene_json()).expect("scène");
+        scene.cursor.theme = "default".into();
+        scene.cursor.cursor_sprites = model_scene().cursor.cursor_sprites;
+        let render = [1170.0, 658.0];
+        // Half the content width a second, through the zoom's view.
+        let pos = |t: f32| (0.15 + 0.12 * t, 0.12 + 0.06 * t);
+        let samples: Vec<_> = (0..=90).map(|k| k as f32 / 30.0).map(|t| (t, pos(t).0, pos(t).1)).collect();
+        let raw = crate::cursor::CursorTrack::new(samples, vec![], vec![]);
+        let mut worst_before = 0.0f32;
+        for smoothing in [0.0, 0.3, 0.5] {
+            let track: &'static crate::cursor::CursorTrack = Box::leak(Box::new(raw.smoothed(smoothing)));
+            for size in [1.0, 3.0, 3.6, 6.0] {
+                let live = LiveParams {
+                    cursor_model3d: false,
+                    cursor_size_scale: size,
+                    cursor_motion_blur: 0.0,
+                    ..live_params_from_scene(&scene)
+                };
+                for t in [1.4, 1.7, 2.0] {
+                    let g = plan_frame(&FrameGeometryInput {
+                        cursor: Some(track),
+                        timeline_t_override: Some(t),
+                        frame: t * FPS,
+                        live,
+                        ..golden_input(&scene, &cfg)
+                    });
+                    let plan = plan_cursor(
+                        &g,
+                        &CursorPlanInput {
+                            render_px: render,
+                            u_max: 1.0,
+                            v_max: 1080.0 / 1088.0,
+                            cfg: &cfg,
+                            live,
+                            scene: Some(&scene),
+                            track,
+                            t,
+                        },
+                    )
+                    .expect("curseur visible");
+                    let want = content_px(&g, pos(t));
+                    for key in ["arrow", "pointer"] {
+                        let hotspot = hotspot_of(key);
+                        let sprite_px = [plan.size_px * 0.6, plan.size_px];
+                        let cb = cursor_sprite_cb(plan.placement, sprite_px, hotspot, 1.0, [0.0; 4], render);
+                        let tip = [
+                            (cb.dst[0] + cb.dst[2] * hotspot[0]) * render[0],
+                            (cb.dst[1] + cb.dst[3] * hotspot[1]) * render[1],
+                        ];
+                        let off = (tip[0] - want[0]).hypot(tip[1] - want[1]);
+                        assert!(off < 0.5, "{key} size {size} smoothing {smoothing} t {t}: tip {off:.2} px off");
+                    }
+                    if let Some((x, y)) = track.at(t) {
+                        let lagging = content_px(&g, (x, y));
+                        worst_before = worst_before.max((lagging[0] - want[0]).hypot(lagging[1] - want[1]));
+                    }
+                }
+            }
+        }
+        println!("the spring alone trailed by up to {worst_before:.1} px");
+        assert!(worst_before > 10.0, "the test must move fast enough to show the lag");
+    }
+
     /// L'impact : seulement sous le curseur modélisé, après un clic et à `clickBounce` non nul ;
     /// il démarre au contact, dure 0,4 s, et son carré est centré sur le pixel du clic brut, posé
     /// sur le plan (il penche avec lui).
