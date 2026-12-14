@@ -211,6 +211,33 @@ describe("MacNativeCursorRecordingSession capture bounds", () => {
 		expect(data.samples.slice(0, 3).map((sample) => sample.visible)).toEqual([true, true, true]);
 	});
 
+	it("moves only the samples after a mid-take bounds change", async () => {
+		mocks.cursor = { x: 700, y: 500 };
+		const session = new MacNativeCursorRecordingSession({
+			getDisplayBounds: () => WINDOW_BOUNDS,
+			maxSamples: 20,
+			sampleIntervalMs: 33,
+			startTimeMs: 1_000,
+		});
+		const pending = session.start();
+		await Promise.resolve();
+		helper.emitEvent({ type: "ready", timestampMs: 1_000 });
+		await pending;
+		helper.emitEvent({ type: "sample", timestampMs: 1_100 });
+		helper.emitEvent({ type: "sample", timestampMs: 1_300 });
+
+		// The window went full screen at 1_200: the frame now shows a taller region.
+		const fullScreen = { x: 0, y: 39.3, width: 1928.8, height: 1072.7 };
+		session.updateCaptureBounds(fullScreen, 1_200);
+		helper.emitEvent({ type: "sample", timestampMs: 1_400 });
+
+		const data = await session.stop();
+		expect(data.samples[0]).toMatchObject({ cx: 0.5, cy: 0.5 });
+		expect(data.samples[1].cx).toBeCloseTo(700 / 1928.8, 6);
+		expect(data.samples[1].cy).toBeCloseTo((500 - 39.3) / 1072.7, 6);
+		expect(data.samples[2].cy).toBeCloseTo((500 - 39.3) / 1072.7, 6);
+	});
+
 	it("falls back to the display under the pointer when no capture bounds exist", async () => {
 		// No helper on disk: position-only sampling, and nothing has reported a capture rect.
 		mocks.accessSync.mockImplementation(() => {

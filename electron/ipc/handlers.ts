@@ -132,6 +132,11 @@ import {
 	isMacCursorHelperUnavailable,
 	requestMacCursorAccessibilityAccess,
 } from "../native-bridge/cursor/recording/macNativeCursorRecordingSession";
+import {
+	macWindowVideoBounds,
+	readCaptureRect,
+	readMacCaptureFrameGeometry,
+} from "../native-bridge/cursor/recording/macWindowCaptureGeometry";
 import { findLinuxCaptureHelperPath } from "../native-bridge/cursor/recording/pipeWireCursorRecordingSession";
 import type { CursorRecordingSession } from "../native-bridge/cursor/recording/session";
 import { toHelperRect } from "../native-bridge/helperCoordinates";
@@ -1711,19 +1716,37 @@ function tryParseNativeHelperEvent(line: string) {
 }
 
 function dispatchNativeMacHelperEvent(event: Record<string, unknown>) {
-	const bounds = event.captureBounds as Rectangle | undefined;
 	// Display takes never adopt this rect: their cursor stays on the display bounds.
 	// Adopting it there would move a capture whose alignment is already right.
-	if (
-		isMacWindowCaptureSourceId(selectedSource?.id) &&
-		bounds &&
-		bounds.width > 0 &&
-		bounds.height > 0
-	) {
-		activeMacCaptureBounds = bounds;
-		cursorRecordingSession?.updateCaptureBounds?.(bounds);
+	if (isMacWindowCaptureSourceId(selectedSource?.id)) {
+		const bounds = nativeMacWindowVideoBounds(event);
+		if (bounds) {
+			activeMacCaptureBounds = bounds;
+			// `recording-started` describes the take from its first frame; a later
+			// `capture-geometry` (window moved, resized or taken full screen) from its own time.
+			const fromTimestampMs =
+				event.event === "capture-geometry" && typeof event.timestampMs === "number"
+					? event.timestampMs
+					: undefined;
+			cursorRecordingSession?.updateCaptureBounds?.(bounds, fromTimestampMs);
+		}
 	}
 	nativeMacCaptureEvents.emit("helper-event", event);
+}
+
+/**
+ * The screen rect a window take's video frame shows. The helper's `captureBounds` is the
+ * window's frame; when it also sends the frame's geometry (helpers after this change), the two
+ * can differ, as for a window in a full-screen Space, whose toolbar is drawn too. See
+ * `macWindowCaptureGeometry.ts`.
+ */
+function nativeMacWindowVideoBounds(event: Record<string, unknown>): Rectangle | null {
+	const windowBounds = readCaptureRect(event.windowBounds) ?? readCaptureRect(event.captureBounds);
+	if (!windowBounds) {
+		return null;
+	}
+	const geometry = readMacCaptureFrameGeometry(event.frameGeometry);
+	return geometry ? macWindowVideoBounds(windowBounds, geometry) : windowBounds;
 }
 
 function inspectNativeMacCaptureOutput() {

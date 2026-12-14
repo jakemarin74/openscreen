@@ -57,10 +57,33 @@ export type NativeMacHelperReadyEvent = {
 	schemaVersion: 1;
 };
 
+/**
+ * How a frame's content was drawn into the buffer, from `SCStreamFrameInfo` (window takes).
+ * See `electron/native-bridge/cursor/recording/macWindowCaptureGeometry.ts`.
+ */
+export type NativeMacFrameGeometry = {
+	outputWidth: number;
+	outputHeight: number;
+	scaleFactor: number;
+	contentRect: Rectangle;
+	contentScale: number;
+};
+
 export type NativeMacHelperRecordingStartedEvent = {
 	event: "recording-started";
 	timestampMs: number;
 	captureBounds?: Rectangle;
+	/** Window takes: the window's frame and the first frame's geometry. Absent from older helpers. */
+	windowBounds?: Rectangle;
+	frameGeometry?: NativeMacFrameGeometry;
+};
+
+/** Window takes: the window or what the frame shows changed mid-take. */
+export type NativeMacHelperCaptureGeometryEvent = {
+	event: "capture-geometry";
+	timestampMs: number;
+	windowBounds: Rectangle;
+	frameGeometry: NativeMacFrameGeometry;
 };
 
 export type NativeMacHelperRecordingStoppedEvent = {
@@ -85,6 +108,7 @@ export type NativeMacHelperErrorEvent = {
 export type NativeMacHelperEvent =
 	| NativeMacHelperReadyEvent
 	| NativeMacHelperRecordingStartedEvent
+	| NativeMacHelperCaptureGeometryEvent
 	| NativeMacHelperRecordingStoppedEvent
 	| NativeMacHelperWarningEvent
 	| NativeMacHelperErrorEvent;

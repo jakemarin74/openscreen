@@ -257,6 +257,8 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 	private previousLeftButtonDown = false;
 	private consecutiveOutsideSamples = 0;
 	private screenPoints: Array<{ x: number; y: number }> = [];
+	/** Per sample, whether it fell outside the bounds it was normalized against. */
+	private outsideFlags: boolean[] = [];
 	private boundsOverride: Rectangle | null = null;
 	// Hide only after this many consecutive out-of-bounds samples (~100ms at 33ms interval).
 	// Fast swipes that briefly exit the display are clipped by clip-path instead of disappearing.
@@ -267,6 +269,7 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 	async start(): Promise<void> {
 		this.samples = [];
 		this.screenPoints = [];
+		this.outsideFlags = [];
 		this.boundsOverride = null;
 		this.assets.clear();
 		this.lineBuffer = "";
@@ -356,10 +359,20 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 		};
 	}
 
-	updateCaptureBounds(bounds: Rectangle): void {
+	/**
+	 * Re-normalizes the samples against `bounds`, the rect the video frame really shows.
+	 * Without `fromTimestampMs` every sample is replayed: the first report describes the take
+	 * from its start. With it (helper clock, epoch ms), only samples from then on move, for a
+	 * window that was moved, resized or taken full screen mid-take.
+	 */
+	updateCaptureBounds(bounds: Rectangle, fromTimestampMs?: number): void {
 		this.boundsOverride = bounds;
 		const width = Math.max(1, bounds.width);
 		const height = Math.max(1, bounds.height);
+		const fromTimeMs =
+			typeof fromTimestampMs === "number" && Number.isFinite(fromTimestampMs)
+				? fromTimestampMs - this.startTimeMs
+				: Number.NEGATIVE_INFINITY;
 		// Replay the outside streak too, so samples hidden against the old bounds come back.
 		this.consecutiveOutsideSamples = 0;
 		for (let index = 0; index < this.samples.length; index++) {
@@ -367,9 +380,16 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 			if (!point) {
 				continue;
 			}
+			if (this.samples[index].timeMs < fromTimeMs) {
+				this.consecutiveOutsideSamples = this.outsideFlags[index]
+					? this.consecutiveOutsideSamples + 1
+					: 0;
+				continue;
+			}
 			const normalizedX = (point.x - bounds.x) / width;
 			const normalizedY = (point.y - bounds.y) / height;
 			const isOutside = normalizedX < 0 || normalizedX > 1 || normalizedY < 0 || normalizedY > 1;
+			this.outsideFlags[index] = isOutside;
 			this.consecutiveOutsideSamples = isOutside ? this.consecutiveOutsideSamples + 1 : 0;
 			this.samples[index].cx = clamp(normalizedX, 0, 1);
 			this.samples[index].cy = clamp(normalizedY, 0, 1);
@@ -499,10 +519,12 @@ export class MacNativeCursorRecordingSession implements CursorRecordingSession {
 			...(cursorType ? { cursorType } : {}),
 		});
 		this.screenPoints.push({ x: cursor.x, y: cursor.y });
+		this.outsideFlags.push(isOutsideDisplay);
 
 		if (this.samples.length > this.options.maxSamples) {
 			this.samples.shift();
 			this.screenPoints.shift();
+			this.outsideFlags.shift();
 		}
 	}
 

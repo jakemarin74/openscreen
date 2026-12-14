@@ -121,6 +121,8 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 		let height: Int
 		// Global frame (points, top-left origin) the cursor is normalised against.
 		let captureFrame: CGRect
+		/// The one window a window take records; nil for a display. See `CaptureFrameGeometry`.
+		let windowID: UInt32?
 	}
 
 	private let request: RecordingRequest
@@ -160,6 +162,12 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 	private var outputWidth = 1920
 	private var outputHeight = 1080
 	private var captureFrame = CGRect.zero
+	private var captureWindowID: UInt32?
+	/// Sample queue only. What the app was last told a window take's frames show, and when to
+	/// look again. See `windowGeometryReport`.
+	private var reportedFrameGeometry: CaptureFrameGeometry?
+	private var reportedWindowBounds: CGRect?
+	private var nextGeometryCheckAt = Date.distantPast
 	private let microphoneOutputTypeRawValue = 2
 	private let hostClock = CMClockGetHostTimeClock()
 	private let picked: PickedSource?
@@ -238,6 +246,7 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 		outputWidth = target.width
 		outputHeight = target.height
 		captureFrame = target.captureFrame
+		captureWindowID = target.windowID
 		let configuration = makeStreamConfiguration()
 		let stream = SCStream(filter: target.filter, configuration: configuration, delegate: self)
 
@@ -547,14 +556,27 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 			let appended = videoInput.append(sampleBuffer)
 			if appended, !didEmitRecordingStarted {
 				didEmitRecordingStarted = true
-				emit([
+				var started: [String: Any] = [
 					"event": "recording-started",
 					"timestampMs": Int(Date().timeIntervalSince1970 * 1000),
 					"width": outputWidth,
 					"height": outputHeight,
 					"captureBounds": captureBoundsPayload(),
-				])
-			} else if !appended {
+				]
+				if let report = windowGeometryReport(for: sampleBuffer, force: true) {
+					started.merge(report) { _, reported in reported }
+				}
+				emit(started)
+			} else if appended {
+				if let report = windowGeometryReport(for: sampleBuffer, force: false) {
+					var changed: [String: Any] = [
+						"event": "capture-geometry",
+						"timestampMs": Int(Date().timeIntervalSince1970 * 1000),
+					]
+					changed.merge(report) { _, reported in reported }
+					emit(changed)
+				}
+			} else {
 				droppedVideoFrames += 1
 				reportWriterFailure("video append")
 			}
@@ -665,7 +687,8 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 			filter: picked.filter,
 			width: size.width,
 			height: size.height,
-			captureFrame: captureContentFrame(for: picked.filter, fallback: picked.frame)
+			captureFrame: captureContentFrame(for: picked.filter, fallback: picked.frame),
+			windowID: Self.singleWindowID(of: picked.filter)
 		)
 	}
 
@@ -773,7 +796,8 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 				filter: filter,
 				width: size.width,
 				height: size.height,
-				captureFrame: captureContentFrame(for: filter, fallback: display.frame)
+				captureFrame: captureContentFrame(for: filter, fallback: display.frame),
+				windowID: nil
 			)
 		case "window":
 			guard let windowId = request.source.windowId else {
@@ -798,7 +822,8 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 				filter: filter,
 				width: size.width,
 				height: size.height,
-				captureFrame: captureContentFrame(for: filter, fallback: window.frame)
+				captureFrame: captureContentFrame(for: filter, fallback: window.frame),
+				windowID: window.windowID
 			)
 		default:
 			throw HelperError.invalidSourceType(request.source.type)
@@ -1206,6 +1231,84 @@ final class ScreenCaptureRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 		}
 
 		return status == .complete
+	}
+
+	/// Sample queue. For a window take, the window's frame and how this frame was drawn, when
+	/// they differ from what the app was last told (and on the first frame, `force`). Checked at
+	/// most twice a second: the window list lookup is not free, and a window being dragged only
+	/// needs its end position.
+	///
+	/// The window's frame alone does not say what the video shows. A window in a full-screen
+	/// Space has its toolbar drawn in, above its frame, and scaled to fit the buffer: see
+	/// `CaptureFrameGeometry`. The app turns the two into the rect it normalizes the cursor
+	/// against.
+	private func windowGeometryReport(for sampleBuffer: CMSampleBuffer, force: Bool) -> [String: Any]? {
+		guard let windowID = captureWindowID else {
+			return nil
+		}
+		let now = Date()
+		guard force || now >= nextGeometryCheckAt else {
+			return nil
+		}
+		nextGeometryCheckAt = now.addingTimeInterval(0.5)
+		guard let geometry = frameGeometry(of: sampleBuffer) else {
+			return nil
+		}
+		let windowBounds = Self.cgWindowBounds(windowID) ?? captureFrame
+		if !force,
+			let reportedFrameGeometry,
+			let reportedWindowBounds,
+			geometry.isClose(to: reportedFrameGeometry),
+			rectsAreClose(windowBounds, reportedWindowBounds) {
+			return nil
+		}
+		reportedFrameGeometry = geometry
+		reportedWindowBounds = windowBounds
+		return [
+			"windowBounds": rectPayload(windowBounds),
+			"frameGeometry": geometry.payload,
+		]
+	}
+
+	/// `contentRect`, `contentScale` and `scaleFactor` from a frame's attachments. A frame
+	/// without a content rect says nothing usable; a missing scale factor is the buffer's
+	/// pixels over the window frame's points, which is what the buffer was sized from.
+	private func frameGeometry(of sampleBuffer: CMSampleBuffer) -> CaptureFrameGeometry? {
+		guard let attachments = CMSampleBufferGetSampleAttachmentsArray(
+			sampleBuffer,
+			createIfNecessary: false
+		) as? [[SCStreamFrameInfo: Any]],
+			let attachment = attachments.first,
+			let rectDictionary = attachment[.contentRect] as? NSDictionary,
+			let contentRect = CGRect(dictionaryRepresentation: rectDictionary as CFDictionary),
+			contentRect.width > 0,
+			contentRect.height > 0
+		else {
+			return nil
+		}
+		let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
+		let width = imageBuffer.map { CVPixelBufferGetWidth($0) } ?? outputWidth
+		let height = imageBuffer.map { CVPixelBufferGetHeight($0) } ?? outputHeight
+		let reportedContentScale = (attachment[.contentScale] as? NSNumber)?.doubleValue ?? 0
+		let reportedScaleFactor = (attachment[.scaleFactor] as? NSNumber)?.doubleValue ?? 0
+		let scaleFactor = reportedScaleFactor > 0
+			? reportedScaleFactor
+			: Double(width) / Double(max(1, captureFrame.width))
+		return CaptureFrameGeometry(
+			outputWidth: width,
+			outputHeight: height,
+			scaleFactor: CGFloat(scaleFactor),
+			contentRect: contentRect,
+			contentScale: CGFloat(reportedContentScale > 0 ? reportedContentScale : 1)
+		)
+	}
+
+	/// The window a one-window filter records (Apple's picker), when the OS can say.
+	private static func singleWindowID(of filter: SCContentFilter) -> UInt32? {
+		if #available(macOS 15.2, *), filter.includedWindows.count == 1 {
+			return filter.includedWindows.first?.windowID
+		}
+		return nil
 	}
 
 	/// One-window filters use `kCGWindowBounds`: a picker window's `contentRect` sits
