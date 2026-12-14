@@ -81,6 +81,7 @@
 		"newAnnotation": "نشانه",
 		"dragToReorderHint": "برای جابه‌جایی بکشید. برای تغییر ابتدا و انتها، دوبار کلیک کنید.",
 		"editInOutPoints": "ویرایش ابتدا و انتها",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "حذف کلیپ",
 		"dropToAdd": "برای افزودن به تایم‌لاین رها کنید",
 		"importRecordingFirst": "ابتدا یک ضبط وارد کنید",

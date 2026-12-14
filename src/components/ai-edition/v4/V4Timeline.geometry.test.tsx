@@ -959,6 +959,65 @@ describe("V4Timeline clip row", () => {
 	});
 });
 
+describe("V4Timeline clip trim handles", () => {
+	const CLIPS = [clip(0, 600), clip(600, TOTAL_SEC)];
+	afterEach(() => useProjectStore.setState({ document: null }));
+
+	function withDocument() {
+		useProjectStore.setState({
+			document: {
+				assets: [NO_CAMERA_ASSET],
+				annotations: [],
+				transcripts: [],
+				audioTracks: [],
+				timeline: { clips: CLIPS.map((c) => ({ ...c, wordRefs: [] })), trimRanges: [] },
+			} as unknown as NonNullable<ReturnType<typeof useProjectStore.getState>["document"]>,
+		});
+	}
+
+	it("shows grab handles on the selected clip's edges only", () => {
+		renderTimeline(CLIPS);
+		expect(screen.queryByTestId("clip-trim-start")).not.toBeInTheDocument();
+		cleanup();
+		renderTimeline(CLIPS, undefined, undefined, undefined, { clipSelection: CLIPS[0].id });
+		expect(screen.getAllByTestId("clip-trim-start")).toHaveLength(1);
+		expect(screen.getAllByTestId("clip-trim-end")).toHaveLength(1);
+	});
+
+	it("commits one clip edit on release, trimming the out point by the drag", async () => {
+		withDocument();
+		const applyClipEdit = vi.fn(async () => {
+			/* the drag only awaits it */
+		});
+		renderTimeline(CLIPS, undefined, undefined, undefined, {
+			clipSelection: CLIPS[0].id,
+			applyClipEdit,
+		});
+		// 900px for 1800s: -50px is -100s.
+		await act(async () => {
+			dragHandle(screen.getByTestId("clip-trim-end"), -50);
+		});
+		expect(applyClipEdit).toHaveBeenCalledTimes(1);
+		expect(applyClipEdit).toHaveBeenCalledWith(CLIPS[0].id, 0, 500);
+	});
+
+	it("pulls the in point back no further than the start of the file", async () => {
+		withDocument();
+		const applyClipEdit = vi.fn(async () => {
+			/* the drag only awaits it */
+		});
+		renderTimeline(CLIPS, undefined, undefined, undefined, {
+			clipSelection: CLIPS[0].id,
+			applyClipEdit,
+		});
+		await act(async () => {
+			dragHandle(screen.getByTestId("clip-trim-start"), -100);
+		});
+		// Already at 0: nothing to restore, nothing written.
+		expect(applyClipEdit).not.toHaveBeenCalled();
+	});
+});
+
 // Issue #350 — dragging an imported audio track on its lane. The pixel→second
 // math and the single-write commit are what these pin; the clamp/guard math is
 // covered by document/audioTracks.test.ts.

@@ -81,6 +81,7 @@
 		"newAnnotation": "주석",
 		"dragToReorderHint": "드래그하여 순서를 바꿉니다. 더블클릭하여 시작과 종료를 바꿉니다.",
 		"editInOutPoints": "시작/종료 지점 편집",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "클립 삭제",
 		"dropToAdd": "타임라인에 추가하려면 놓으세요",
 		"importRecordingFirst": "먼저 녹화 파일을 가져오세요",

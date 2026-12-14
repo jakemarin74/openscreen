@@ -81,6 +81,7 @@
 		"newAnnotation": "Chú thích",
 		"dragToReorderHint": "Kéo để sắp xếp lại. Nhấp đúp để đổi điểm bắt đầu và kết thúc.",
 		"editInOutPoints": "Chỉnh sửa điểm vào/ra",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Xóa clip",
 		"dropToAdd": "Thả để thêm vào dòng thời gian",
 		"importRecordingFirst": "Hãy nhập một bản ghi trước",

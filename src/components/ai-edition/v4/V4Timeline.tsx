@@ -55,6 +55,7 @@ import {
 import { createId } from "@/lib/ai-edition/document/ids";
 import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
 import { resolveAspectRatioValue } from "@/lib/ai-edition/document/outputFormat";
+import { draggedClipEdge } from "@/lib/ai-edition/document/rippleCut";
 import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
 import type { AxcutAudioTrack, AxcutClip } from "@/lib/ai-edition/schema";
 import {
@@ -755,6 +756,13 @@ export function V4Timeline({
 		target: number;
 		pointerDeltaX: number;
 		shiftPx: number;
+	} | null>(null);
+	// A clip edge being pulled (trim handles): the live in/out point before release commits it.
+	const [clipEdgeDrag, setClipEdgeDrag] = useState<{
+		id: string;
+		edge: "start" | "end";
+		sourceStartSec: number;
+		sourceEndSec: number;
 	} | null>(null);
 	const { settings, set: setSettings } = useEditorSettings();
 
@@ -1724,6 +1732,70 @@ export function V4Timeline({
 			window.addEventListener("pointerup", up);
 		},
 		[clips, tl],
+	);
+
+	// Pull a selected clip's edge to trim its in or out point; pull it back out to restore what
+	// was cut, up to the ends of the file or the neighbour that picks up the same recording
+	// (`clipEdgeTrimBounds`). Ripple: on release the clips close up. Snaps to the playhead and
+	// shows `in -> out / file length` by the pointer. One undo step, written on release.
+	const startClipEdgeDrag = useCallback(
+		(e: ReactPointerEvent, clip: AxcutClip, edge: "start" | "end") => {
+			if (e.button !== 0) return;
+			e.preventDefault();
+			e.stopPropagation();
+			const doc = useProjectStore.getState().document;
+			const el = canvasRef.current;
+			if (!doc || !el) return;
+			const width = el.getBoundingClientRect().width;
+			if (width <= 0) return;
+			const startX = e.clientX;
+			const asset = doc.assets.find((a) => a.id === clip.assetId);
+			const fileSec = asset?.durationSec ?? 0;
+			const edgeRulerSec = edge === "start" ? clip.timelineStartSec : clip.timelineEndSec;
+			const snapThresh = pxPerSec > 0 ? PILL_SNAP_PX / pxPerSec : 0;
+			let latest: { sourceStartSec: number; sourceEndSec: number } | null = null;
+			const move = (ev: PointerEvent) => {
+				let deltaSec = ((ev.clientX - startX) / width) * total;
+				const playhead = useProjectStore.getState().currentTimeSec;
+				const snapped = Math.abs(edgeRulerSec + deltaSec - playhead) < snapThresh;
+				if (snapped) deltaSec = playhead - edgeRulerSec;
+				const next = draggedClipEdge(doc, clip.id, edge, deltaSec);
+				if (!next) return;
+				latest = next;
+				setSnapPct(snapped ? (playhead / total) * 100 : null);
+				setClipEdgeDrag({ id: clip.id, edge, ...next });
+				setAudioDragTip({
+					x: ev.clientX,
+					y: ev.clientY,
+					inSec: next.sourceStartSec,
+					outSec: next.sourceEndSec,
+					durationSec: fileSec,
+				});
+			};
+			const up = () => {
+				window.removeEventListener("pointermove", move);
+				window.removeEventListener("pointerup", up);
+				setSnapPct(null);
+				setAudioDragTip(null);
+				const final = latest;
+				const changed =
+					final &&
+					(Math.abs(final.sourceStartSec - clip.sourceStartSec) > 1e-4 ||
+						Math.abs(final.sourceEndSec - (clip.sourceEndSec ?? 0)) > 1e-4);
+				if (!final || !changed) {
+					setClipEdgeDrag(null);
+					return;
+				}
+				// Keep the live geometry on screen through the async save, so the clip does not
+				// flash back to its old length before the store's new layout lands.
+				void tl
+					.applyClipEdit(clip.id, final.sourceStartSec, final.sourceEndSec)
+					.finally(() => setClipEdgeDrag(null));
+			};
+			window.addEventListener("pointermove", move);
+			window.addEventListener("pointerup", up);
+		},
+		[tl, total, pxPerSec],
 	);
 
 	// `shortcut` is the user's live binding, shown as the tooltip's chip. The strings carry no key:
@@ -2838,9 +2910,24 @@ export function V4Timeline({
 								// On the expanded ruler the box also carries whatever pauses fall
 								// inside it — the film really does stay on this clip's frame for
 								// them, so they belong to its box rather than between boxes.
-								const boxStart = c.timelineStartSec;
-								const boxEnd = c.timelineEndSec;
+								// While an edge is pulled the box follows it: the start edge moves the
+								// box's left side, the end edge its right side. The neighbours close up
+								// when the edit is written on release.
+								const edgeDrag = clipEdgeDrag?.id === c.id ? clipEdgeDrag : null;
+								const boxStart = edgeDrag
+									? c.timelineStartSec + (edgeDrag.sourceStartSec - c.sourceStartSec)
+									: c.timelineStartSec;
+								const boxEnd = edgeDrag
+									? boxStart + (edgeDrag.sourceEndSec - edgeDrag.sourceStartSec)
+									: c.timelineEndSec;
 								const boxLen = boxEnd - boxStart;
+								const showEdgeHandles =
+									showLanes &&
+									tl.clipSelection === c.id &&
+									!brandCardClipIds.has(c.id) &&
+									!isGeneratedAssetId(c.assetId) &&
+									c.sourceEndSec !== undefined &&
+									c.sourceEndSec > c.sourceStartSec;
 								const asset = tl.assets.find((a) => a.id === c.assetId);
 								const clipVideoUrl = videoSources.find((v) => v.id === c.assetId)?.src;
 								const selected = tl.clipSelection === c.id;
@@ -2965,6 +3052,28 @@ export function V4Timeline({
 												<span className={styles.tlClipDuration}>{durText}</span>
 											) : null}
 										</div>
+										{showEdgeHandles ? (
+											<>
+												<span
+													data-no-clip-drag
+													data-testid="clip-trim-start"
+													className={styles.tlClipTrimHandle}
+													data-edge="start"
+													title={t("toolbar.trimClipEdge")}
+													onPointerDown={(e) => startClipEdgeDrag(e, c, "start")}
+													onClick={(e) => e.stopPropagation()}
+												/>
+												<span
+													data-no-clip-drag
+													data-testid="clip-trim-end"
+													className={styles.tlClipTrimHandle}
+													data-edge="end"
+													title={t("toolbar.trimClipEdge")}
+													onPointerDown={(e) => startClipEdgeDrag(e, c, "end")}
+													onClick={(e) => e.stopPropagation()}
+												/>
+											</>
+										) : null}
 										{selected ? (
 											<button
 												type="button"

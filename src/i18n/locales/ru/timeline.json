@@ -81,6 +81,7 @@
 		"newAnnotation": "Аннотация",
 		"dragToReorderHint": "Перетащите, чтобы изменить порядок. Дважды щёлкните, чтобы изменить начало и конец.",
 		"editInOutPoints": "Редактировать точки входа/выхода",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Удалить клип",
 		"dropToAdd": "Отпустите, чтобы добавить на таймлайн",
 		"importRecordingFirst": "Сначала импортируйте запись",

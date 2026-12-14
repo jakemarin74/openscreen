@@ -81,6 +81,7 @@
 		"newAnnotation": "Annotation",
 		"dragToReorderHint": "Drag to reorder. Double-click to change the start and end.",
 		"editInOutPoints": "Edit start and end",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Delete clip",
 		"dropToAdd": "Drop to add to timeline",
 		"importRecordingFirst": "Import a recording first",

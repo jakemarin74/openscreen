@@ -1901,6 +1901,40 @@
 	box-shadow: 0 0 0 2px var(--bg),
 		0 0 0 4px var(--clip);
 }
+/* Trim handles on the selected clip's two edges: pull one to cut the clip's start or end,
+   pull it back out to restore what was cut. Inside the box (it clips its overflow), a bar
+   with a grip line, wide enough to grab at any zoom. */
+.tlClipTrimHandle {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 10px;
+	z-index: 3;
+	cursor: ew-resize;
+	background: rgba(0, 0, 0, 0.45);
+	touch-action: none;
+}
+.tlClipTrimHandle[data-edge="start"] {
+	left: 0;
+	border-radius: 11px 0 0 11px;
+}
+.tlClipTrimHandle[data-edge="end"] {
+	right: 0;
+	border-radius: 0 11px 11px 0;
+}
+.tlClipTrimHandle::after {
+	content: "";
+	position: absolute;
+	top: 30%;
+	bottom: 30%;
+	left: 4px;
+	width: 2px;
+	border-radius: 1px;
+	background: white;
+}
+.tlClipTrimHandle:hover {
+	background: rgba(0, 0, 0, 0.7);
+}
 /* A generated clip: the media behind an inserted word, which nobody shot. Amber on the box
    itself rather than a badge inside it, so it stays legible at the zoom levels where a clip
    is a few pixels wide and there is no room to draw anything in it. */

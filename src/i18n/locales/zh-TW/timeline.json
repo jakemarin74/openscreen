@@ -81,6 +81,7 @@
 		"newAnnotation": "註解",
 		"dragToReorderHint": "拖曳可重新排序。按兩下可變更起點和終點。",
 		"editInOutPoints": "編輯入點/出點",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "刪除片段",
 		"dropToAdd": "拖放以新增至時間軸",
 		"importRecordingFirst": "請先匯入錄製內容",

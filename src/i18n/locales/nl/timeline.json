@@ -81,6 +81,7 @@
 		"newAnnotation": "Annotatie",
 		"dragToReorderHint": "Sleep om te herordenen. Dubbelklik om het begin en einde te wijzigen.",
 		"editInOutPoints": "Begin en einde bewerken",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Clip verwijderen",
 		"dropToAdd": "Loslaten om aan de timeline toe te voegen",
 		"importRecordingFirst": "Importeer eerst een opname",

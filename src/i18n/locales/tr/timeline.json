@@ -81,6 +81,7 @@
 		"newAnnotation": "Açıklama",
 		"dragToReorderHint": "Sıralamak için sürükleyin. Başlangıç ve bitişi değiştirmek için çift tıklayın.",
 		"editInOutPoints": "Giriş/çıkış noktalarını düzenle",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Klibi sil",
 		"dropToAdd": "Zaman çizelgesine eklemek için bırakın",
 		"importRecordingFirst": "Önce bir kayıt içe aktarın",

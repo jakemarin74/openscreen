@@ -81,6 +81,7 @@
 		"newAnnotation": "注釈",
 		"dragToReorderHint": "ドラッグで並べ替え。ダブルクリックで開始位置と終了位置を変更。",
 		"editInOutPoints": "イン/アウトポイントを編集",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "クリップを削除",
 		"dropToAdd": "ドロップしてタイムラインに追加",
 		"importRecordingFirst": "先に録画をインポートしてください",

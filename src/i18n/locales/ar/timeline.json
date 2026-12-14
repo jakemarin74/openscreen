@@ -81,6 +81,7 @@
 		"newAnnotation": "شرح",
 		"dragToReorderHint": "اسحب لإعادة الترتيب. انقر نقرًا مزدوجًا لتغيير البداية والنهاية.",
 		"editInOutPoints": "تعديل نقطتي البداية والنهاية",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "حذف المقطع",
 		"dropToAdd": "أفلت للإضافة إلى المخطط الزمني",
 		"importRecordingFirst": "استورد تسجيلاً أولاً",

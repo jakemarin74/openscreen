@@ -81,6 +81,7 @@
 		"newAnnotation": "Adnotacja",
 		"dragToReorderHint": "Przeciągnij, aby zmienić kolejność. Kliknij dwukrotnie, aby zmienić początek i koniec.",
 		"editInOutPoints": "Edytuj początek i koniec",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Usuń klip",
 		"dropToAdd": "Upuść, aby dodać do osi czasu",
 		"importRecordingFirst": "Najpierw zaimportuj nagranie",

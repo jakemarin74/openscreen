@@ -81,6 +81,7 @@
 		"newAnnotation": "标注",
 		"dragToReorderHint": "拖动调整顺序，双击调整片段起止时间",
 		"editInOutPoints": "调整片段起止时间",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "删除片段",
 		"dropToAdd": "拖放以添加到时间轴",
 		"importRecordingFirst": "请先导入录制内容",

@@ -81,6 +81,7 @@
 		"newAnnotation": "Anotace",
 		"dragToReorderHint": "Přetažením změníte pořadí. Dvojklikem upravíte začátek a konec.",
 		"editInOutPoints": "Upravit vstupní/výstupní body",
+		"trimClipEdge": "Drag to trim the clip. Drag back out to restore.",
 		"deleteClip": "Smazat klip",
 		"dropToAdd": "Přetáhněte pro přidání na časovou osu",
 		"importRecordingFirst": "Nejprve importujte nahrávku",
