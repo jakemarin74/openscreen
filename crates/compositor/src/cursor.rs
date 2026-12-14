@@ -445,12 +445,20 @@ impl CursorTrack {
     /// Only the drawn cursor reads ahead. The auto-focus camera (`follow_at`, `follow_in_view`),
     /// auto-hide and click times keep the track as it is.
     pub fn drawn_at(&self, t: f32) -> Option<(f32, f32)> {
+        self.drawn_until(t, f32::INFINITY)
+    }
+
+    /// `drawn_at(t)` for footage that stops at source second `stop`: the end of the stretch the
+    /// frame plays (`Scene::cursor_chain_end`). A ripple cut leaves `[0..5] [8..20]`, whose only
+    /// break is 8: without the stop, the last spring lag of the first clip drew the pointer over
+    /// footage the cut removed.
+    pub fn drawn_until(&self, t: f32, stop: f32) -> Option<(f32, f32)> {
         if !(self.lead_s > 0.0) {
             return self.at(t);
         }
         // Just short of the boundary, so the read lands on the run `t` is in, not the next one.
         const EDGE_S: f32 = 1e-4;
-        let mut ahead = t + self.lead_s;
+        let mut ahead = (t + self.lead_s).min(stop - EDGE_S);
         let next_break = self.breaks.partition_point(|&b| b <= t);
         if let Some(&b) = self.breaks.get(next_break) {
             ahead = ahead.min(b - EDGE_S);
@@ -475,7 +483,12 @@ impl CursorTrack {
     /// l'approche suivante se partagent l'écart à parts égales. Continue en `t` ; hors de ces
     /// fenêtres, `at(t)` à l'identique.
     pub fn pinned_at(&self, t: f32) -> Option<(f32, f32)> {
-        let (mut x, mut y) = self.drawn_at(t)?;
+        self.pinned_until(t, f32::INFINITY)
+    }
+
+    /// `pinned_at(t)` read ahead no further than `stop` (`drawn_until`).
+    pub fn pinned_until(&self, t: f32, stop: f32) -> Option<(f32, f32)> {
+        let (mut x, mut y) = self.drawn_until(t, stop)?;
         let lo = self
             .clicks
             .partition_point(|&tc| tc <= t - PIN_HOLD_S - PIN_RELEASE_S);
@@ -1352,6 +1365,21 @@ mod tests {
             assert!(drawn < 0.25, "at {t} the next clip leaks in: {drawn}");
         }
         assert!(track.drawn_at(2.2).unwrap().0 > 0.5, "after the cut, the new clip");
+    }
+
+    /// Nor past the end of the footage the frame plays: a ripple cut leaves `[0..1] [3..4]`, and
+    /// the last spring lag of the first clip must not draw the pointer over the removed 1..3.
+    #[test]
+    fn the_drawn_cursor_does_not_read_past_the_end_of_its_footage() {
+        let x = |t: f32| if t <= 1.0 + 1e-4 { 0.2 } else { 0.9 };
+        let samples: Vec<_> = (0..=120).map(|i| i as f32 / 30.0).map(|t| (t, x(t), 0.5)).collect();
+        let raw = CursorTrack::new(samples, vec![], vec![]);
+        let track = raw.smoothed_with_breaks(0.5, &[3.0]);
+        for t in [0.9, 0.95, 0.99] {
+            assert!(track.drawn_until(t, 1.0).unwrap().0 < 0.25, "at {t}");
+            assert_eq!(track.pinned_until(t, 1.0), track.drawn_until(t, 1.0));
+        }
+        assert!(track.drawn_at(0.95).unwrap().0 > 0.25, "unbounded, it reads into the cut");
     }
 
     /// Nor a phase where the recording hides the cursor.

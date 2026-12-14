@@ -4209,6 +4209,9 @@ struct CursorPlacer<'a> {
     /// Centre du plan en px de sortie.
     quad_center_px: [f32; 2],
     model3d: bool,
+    /// Where the footage of the active clip's chain ends, in source seconds: the drawn cursor
+    /// reads ahead no further (`CursorTrack::pinned_until`).
+    stop: f32,
 }
 
 impl<'a> CursorPlacer<'a> {
@@ -4224,6 +4227,10 @@ impl<'a> CursorPlacer<'a> {
             tilt: g.screen_tilt(s_px),
             quad_center_px: [(g.s_dst[0] + g.s_dst[2] * 0.5) * rw, (g.s_dst[1] + g.s_dst[3] * 0.5) * rh],
             model3d,
+            stop: input
+                .scene
+                .and_then(|scene| scene.cursor_chain_end(scene.active_clip_index))
+                .unwrap_or(f32::INFINITY),
         }
     }
 
@@ -4231,7 +4238,7 @@ impl<'a> CursorPlacer<'a> {
     /// lissée qui traîne derrière la souris. Sprite plat comme modèle 3D : le rebond, l'anneau
     /// d'impact et `ctx.clicks` se centrent sur ce point brut, la pointe doit s'y trouver.
     fn at(&self, t: f32) -> Option<(f32, f32)> {
-        self.track.pinned_at(t)
+        self.track.pinned_until(t, self.stop)
     }
 
     /// `None` hors de la coupe courante (zoom serré, hors écran).

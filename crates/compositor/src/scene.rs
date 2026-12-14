@@ -1041,6 +1041,18 @@ impl Scene {
         Some(start)
     }
 
+    /// The source second the chain of clip `clip_index` (`cursor_chain_start`) stops at: where the
+    /// footage it plays ends, so the drawn cursor never reads ahead past it
+    /// (`CursorTrack::drawn_until`).
+    pub fn cursor_chain_end(&self, clip_index: usize) -> Option<f32> {
+        self.clips.get(clip_index)?;
+        let mut end = clip_index;
+        while end + 1 < self.clips.len() && self.continues_previous_clip(end + 1) {
+            end += 1;
+        }
+        Some(self.clips[end].source_end_sec as f32)
+    }
+
     /// Where the cursor spring restarts while clip `clip_index` plays
     /// (`CursorTrack::smoothed_with_breaks`): the source start of its chain
     /// (`cursor_chain_start`), and nothing else. Every clip of a chain gets the same restart, so
