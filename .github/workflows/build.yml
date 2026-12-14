@@ -531,13 +531,40 @@ jobs:
       # so a locally signed build and a certificate-signed one differ only in the
       # identity. Both arches on purpose: 26.8.1 only fell back on arm64, which
       # left Intel DMGs unsigned for their whole existence.
-      - name: Ad-hoc sign the .app
+      # Personal-fork addition: when the SELF_SIGN_P12_BASE64 secret holds a self-signed
+      # code-signing certificate, sign with it instead of ad-hoc. An ad-hoc signature's
+      # designated requirement is its own hash, so every build looks like a new app to
+      # macOS and Accessibility / Screen Recording grants are lost on each update. A
+      # stable certificate keeps the requirement the same across builds. The p12's
+      # password is not a secret (the p12 itself is); it only satisfies `security import`.
+      - name: Sign the .app (self-signed certificate, else ad-hoc)
         if: steps.signing.outputs.enabled != 'true'
+        env:
+          SELF_SIGN_P12_BASE64: ${{ secrets.SELF_SIGN_P12_BASE64 }}
         run: |
-          codesign --force --deep --sign - \
+          APP="${{ steps.find_app.outputs.app_bundle }}"
+          IDENTITY="-"
+          if [[ -n "$SELF_SIGN_P12_BASE64" ]]; then
+            KC="$RUNNER_TEMP/selfsign.keychain-db"
+            KC_PASS="$(uuidgen)"
+            echo "$SELF_SIGN_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/selfsign.p12"
+            security create-keychain -p "$KC_PASS" "$KC"
+            security set-keychain-settings -lut 21600 "$KC"
+            security unlock-keychain -p "$KC_PASS" "$KC"
+            security import "$RUNNER_TEMP/selfsign.p12" -k "$KC" -P openscreen -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" >/dev/null
+            security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+            rm -f "$RUNNER_TEMP/selfsign.p12"
+            IDENTITY="Jake Marin OpenScreen Self-Signed"
+            echo "Signing with the self-signed certificate"
+          else
+            echo "No SELF_SIGN_P12_BASE64 secret: ad-hoc signing"
+          fi
+          codesign --force --deep --sign "$IDENTITY" \
             --options runtime \
             --entitlements macos.entitlements \
-            "${{ steps.find_app.outputs.app_bundle }}"
+            "$APP"
+          codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => /designated requirement: /p'
 
       # UNCONDITIONAL. Gated on `enabled == 'true'`, this step never ran for the
       # RC builds — the only ones that could be unsigned — so the regression
