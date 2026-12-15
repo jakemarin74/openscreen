@@ -158,6 +158,8 @@ const DECLARED: WritePath[] = [
 		"save",
 		"gesture",
 	),
+	// "Crop" on the offer to crop a recording's blank strip: the user's click, one undo step.
+	w("src/components/ai-edition/useContentCropOffer.ts", "applyContentCropOffer", "save", "gesture"),
 	// Renaming the project from the title field.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleRenameProject", "save", "gesture"),
 	// Ctrl+S / File > Save.
