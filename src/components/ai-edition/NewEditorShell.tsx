@@ -79,6 +79,7 @@ import {
 	isSeedingNativeRecording,
 	maybeSaveFreshRecordingAutoZooms,
 } from "./recordingImport";
+import { useContentCropOffer } from "./useContentCropOffer";
 import {
 	AddAudioLayerDialog,
 	type FaceTakeOutput,
@@ -223,6 +224,7 @@ export function NewEditorShell() {
 	const document = useProjectStore((s) => s.document);
 	const projectId = useProjectStore((s) => s.projectId);
 	const dirty = useProjectStore((s) => s.dirty);
+	useContentCropOffer(document, te);
 	const createProject = useProjectStore((s) => s.createProject);
 	const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
 	const setSourceDuration = useProjectStore((s) => s.setSourceDuration);
