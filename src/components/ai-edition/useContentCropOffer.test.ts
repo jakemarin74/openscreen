@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTO_CONTENT_CROP_KEY } from "@/lib/ai-edition/contentCropPrefs";
 import { type AxcutDocument, createEmptyDocument } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { undo } from "@/lib/ai-edition/store/undo";
 import { clearHistory, past } from "@/lib/ai-edition/store/undoStack";
-import { applyContentCropOffer } from "./useContentCropOffer";
+import { applyContentCropOffer, useContentCropOffer } from "./useContentCropOffer";
 
 const bridge = vi.hoisted(() => ({
 	save: vi.fn(async (document: unknown) => ({ success: true, document })),
@@ -85,5 +87,34 @@ describe("applyContentCropOffer", () => {
 	it("does nothing once another project is open", async () => {
 		await expect(applyContentCropOffer("another", "rec", CROP)).resolves.toBe(false);
 		expect(past).toHaveLength(0);
+	});
+});
+
+describe("useContentCropOffer", () => {
+	const detect = vi.fn(async () => ({ success: true, result: { crop: null, source: "none" } }));
+	const t = (key: string) => key;
+
+	beforeEach(() => {
+		detect.mockClear();
+		localStorage.clear();
+		(window as unknown as { electronAPI: unknown }).electronAPI = {
+			detectRecordingContentCrop: detect,
+		};
+	});
+
+	it("measures each uncropped recording once", async () => {
+		const doc = overview();
+		const { rerender } = renderHook(({ d }) => useContentCropOffer(d, t), {
+			initialProps: { d: doc },
+		});
+		rerender({ d: { ...doc } });
+		await waitFor(() => expect(detect).toHaveBeenCalledTimes(1));
+	});
+
+	it("offers nothing while cropping blank edges is turned off", async () => {
+		localStorage.setItem(AUTO_CONTENT_CROP_KEY, "false");
+		renderHook(() => useContentCropOffer(overview(), t));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(detect).not.toHaveBeenCalled();
 	});
 });

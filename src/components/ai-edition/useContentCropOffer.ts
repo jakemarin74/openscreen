@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import {
 	dismissContentCropOffer,
+	isAutoContentCropEnabled,
 	isContentCropOfferDismissed,
 } from "@/lib/ai-edition/contentCropPrefs";
 import {
@@ -37,23 +38,28 @@ export function useContentCropOffer(document: AxcutDocument | null, t: Translate
 	// Asked once per project and recording in this window, whatever the answer.
 	const asked = useRef(new Set<string>());
 	const projectId = document?.project.id ?? null;
-	const pending = document
-		? assetsAwaitingContentCrop(document).filter(
-				(asset) =>
-					!asked.current.has(`${projectId}:${asset.assetId}`) &&
-					!isContentCropOfferDismissed(asset.path),
-			)
-		: [];
+	// Off means the user wants their frames left alone: no offer either, or every new take of
+	// theirs would be followed by a prompt to undo that choice.
+	const pending =
+		document && isAutoContentCropEnabled()
+			? assetsAwaitingContentCrop(document).filter(
+					(asset) =>
+						!asked.current.has(`${projectId}:${asset.assetId}`) &&
+						!isContentCropOfferDismissed(asset.path),
+				)
+			: [];
 	const signature = pending.map((asset) => asset.assetId).join("|");
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `signature` stands for `pending`.
 	useEffect(() => {
-		if (!projectId || pending.length === 0) return;
+		// Filtered again here: StrictMode runs an effect twice with the same render's `pending`.
+		const fresh = pending.filter((asset) => !asked.current.has(`${projectId}:${asset.assetId}`));
+		if (!projectId || fresh.length === 0) return;
 		// Not cancelled on re-render: marking these asked changes `signature` at once. What
 		// ends the run is the project closing.
-		for (const asset of pending) asked.current.add(`${projectId}:${asset.assetId}`);
+		for (const asset of fresh) asked.current.add(`${projectId}:${asset.assetId}`);
 		void (async () => {
-			for (const asset of pending) {
+			for (const asset of fresh) {
 				const crop = await readRecordingContentCrop(asset.path, asset.durationSec);
 				if (useProjectStore.getState().document?.project.id !== projectId) return;
 				if (!crop) continue;
