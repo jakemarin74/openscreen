@@ -473,6 +473,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	getReadableFileInfo: (filePath: string) => {
 		return ipcRenderer.invoke("get-readable-file-info", filePath);
 	},
+	/** The crop that shows only a recording's content. See electron/media/contentCrop.ts. */
+	detectRecordingContentCrop: (filePath: string, durationSec?: number) => {
+		return ipcRenderer.invoke("detect-recording-content-crop", filePath, durationSec);
+	},
 	/** Native waveform peaks, disk-cached. See electron/media/audioPeaks.ts. */
 	getAudioPeaks: (filePath: string, durationSec: number) => {
 		return ipcRenderer.invoke("get-audio-peaks", filePath, durationSec);

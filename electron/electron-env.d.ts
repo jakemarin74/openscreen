@@ -440,6 +440,14 @@ interface Window {
 			message?: string;
 			error?: string;
 		}>;
+		detectRecordingContentCrop: (
+			filePath: string,
+			durationSec?: number,
+		) => Promise<{
+			success: boolean;
+			result?: import("./media/recordingContentCrop").RecordingContentCropResult;
+			message?: string;
+		}>;
 		getAudioPeaks: (
 			filePath: string,
 			durationSec: number,

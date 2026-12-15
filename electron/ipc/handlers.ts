@@ -102,6 +102,7 @@ import { createMediaTools, type MediaToolDeps, type RecordRequest } from "../mcp
 import { createToolRunner, type McpToolDeps } from "../mcp/openscreen-mcp-server";
 import { RecordingCompletion } from "../mcp/recording-completion";
 import { type AudioPeaksResult, getAudioPeaks, resolveFfmpeg } from "../media/audioPeaks";
+import { type CaptureSidecar, contentBoxFromFrameGeometries } from "../media/contentCrop";
 import {
 	readCursorRecordingFile as readCursorRecordingFileFrom,
 	readCursorSidecar,
@@ -110,6 +111,12 @@ import {
 import { storeEffectImage } from "../media/effectImage";
 import { findMediaLinksByFingerprint, registerMediaLinks } from "../media/mediaLinksRegistry";
 import { relinkProjectMedia } from "../media/projectMediaRelinker";
+import {
+	captureSidecarPath,
+	detectRecordingContentCrop,
+	type RecordingContentCropResult,
+	writeCaptureSidecar,
+} from "../media/recordingContentCrop";
 import {
 	DEFAULT_HOLD_SEC,
 	ensureStillClip,
@@ -133,6 +140,7 @@ import {
 	requestMacCursorAccessibilityAccess,
 } from "../native-bridge/cursor/recording/macNativeCursorRecordingSession";
 import {
+	type MacCaptureFrameGeometry,
 	macWindowVideoBounds,
 	readCaptureRect,
 	readMacCaptureFrameGeometry,
@@ -953,6 +961,13 @@ let nativeMacPauseStartedAtMs: number | null = null;
 let nativeMacPauseRanges: Array<{ startMs: number; endMs: number }> = [];
 let nativeMacIsPaused = false;
 /**
+ * The current take's kind and the frame geometry its helper reported (window takes), kept to
+ * write `<video>.capture.json` at stop: where the frame's real content is, so the editor can
+ * crop away ScreenCaptureKit's black padding (see `media/contentCrop.ts`).
+ */
+let nativeMacIsWindowTake = false;
+let nativeMacFrameGeometries: MacCaptureFrameGeometry[] = [];
+/**
  * How each macOS helper exited, recorded by its output drain on `close` — the
  * point at which its output has been read in full.
  */
@@ -1719,6 +1734,8 @@ function dispatchNativeMacHelperEvent(event: Record<string, unknown>) {
 	// Display takes never adopt this rect: their cursor stays on the display bounds.
 	// Adopting it there would move a capture whose alignment is already right.
 	if (isMacWindowCaptureSourceId(selectedSource?.id)) {
+		const frameGeometry = readMacCaptureFrameGeometry(event.frameGeometry);
+		if (frameGeometry) nativeMacFrameGeometries.push(frameGeometry);
 		const bounds = nativeMacWindowVideoBounds(event);
 		if (bounds) {
 			activeMacCaptureBounds = bounds;
@@ -1747,6 +1764,17 @@ function nativeMacWindowVideoBounds(event: Record<string, unknown>): Rectangle |
 	}
 	const geometry = readMacCaptureFrameGeometry(event.frameGeometry);
 	return geometry ? macWindowVideoBounds(windowBounds, geometry) : windowBounds;
+}
+
+/**
+ * What the take's frames really show, for `<video>.capture.json`: a display take is all content;
+ * a window take's content is what ScreenCaptureKit reported drawing. A window take from a helper
+ * that reports no geometry writes nothing, and the editor measures the frames instead.
+ */
+function nativeMacCaptureSidecar(): CaptureSidecar | null {
+	if (!nativeMacIsWindowTake) return { version: 1, width: 0, height: 0, contentBox: null };
+	const measured = contentBoxFromFrameGeometries(nativeMacFrameGeometries);
+	return measured ? { version: 1, ...measured } : null;
 }
 
 function inspectNativeMacCaptureOutput() {
@@ -3634,6 +3662,8 @@ export function registerIpcHandlers(
 			nativeMacIsPaused = false;
 			nativeMacStopInFlight = false;
 			nativeMacPresenterOverlay = { active: false, cameraInterrupted: false };
+			nativeMacIsWindowTake = isMacWindowCaptureSourceId(selectedSource?.id);
+			nativeMacFrameGeometries = [];
 			// Before the cursor session samples. A legacy window otherwise normalises
 			// its opening samples against the display, and a picker window would keep
 			// the picker's frame after the helper has reported the content rect it is
@@ -4204,6 +4234,12 @@ export function registerIpcHandlers(
 				);
 			}
 			await writePendingStepMarks(screenVideoPath);
+			const captureSidecar = nativeMacCaptureSidecar();
+			if (captureSidecar) {
+				await writeAlongside("capture geometry", captureSidecarPath(screenVideoPath), () =>
+					writeCaptureSidecar(screenVideoPath, captureSidecar),
+				);
+			}
 
 			const session: RecordingSession = {
 				screenVideoPath,
@@ -5062,6 +5098,32 @@ export function registerIpcHandlers(
 			};
 		}
 	});
+
+	// The crop that shows only a recording's real content: a macOS window take in a full-screen
+	// Space carries black padding (see media/contentCrop.ts). From the take's capture sidecar, or
+	// on macOS by sampling a few frames with ffmpeg; elsewhere that padding never happens.
+	ipcMain.handle(
+		"detect-recording-content-crop",
+		async (
+			_,
+			filePath: string,
+			durationSec?: number,
+		): Promise<{ success: boolean; result?: RecordingContentCropResult; message?: string }> => {
+			try {
+				const normalizedPath = readableApprovedPath(filePath);
+				if (!normalizedPath) {
+					return { success: false, message: "File path is not approved" };
+				}
+				const result = await detectRecordingContentCrop(normalizedPath, {
+					durationSec: typeof durationSec === "number" ? durationSec : undefined,
+					allowFrameSampling: process.platform === "darwin",
+				});
+				return { success: true, result };
+			} catch (error) {
+				return { success: false, message: String(error) };
+			}
+		},
+	);
 
 	// Waveform peaks for a timeline clip, decoded natively (see media/audioPeaks).
 	// The renderer's own pipelines take ~12s on a 32-minute recording because they
