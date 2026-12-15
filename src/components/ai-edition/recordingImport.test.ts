@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
+import { setAutoContentCropEnabled } from "@/lib/ai-edition/contentCropPrefs";
 import {
 	documentAfterProbedDuration,
 	PLACEHOLDER_DURATION_SEC,
@@ -642,6 +643,68 @@ describe("a take recorded into an open project", () => {
 				10,
 			);
 			expect(signals).toBeNull();
+		});
+	});
+
+	describe("blank strip (a macOS window in a full-screen Space)", () => {
+		// The evidence take: a 3420x1902 frame whose content is 3032 px wide.
+		const CROP = { x: 0, y: 0, width: 3032 / 3420, height: 1 };
+
+		function stubContentCrop(crop: typeof CROP | null) {
+			const detect = vi.fn(async (_path: string, _durationSec?: number) => ({
+				success: true,
+				result: { crop, source: crop ? ("capture" as const) : ("none" as const) },
+			}));
+			Object.assign(window.electronAPI, { detectRecordingContentCrop: detect });
+			return detect;
+		}
+
+		afterEach(() => setAutoContentCropEnabled(true));
+
+		it("crops the take to its content, and its auto zooms land on the content", async () => {
+			stubTake({ projectId: PROJECT_ID, mode: "append" }, SECOND_PATH, "editable-overlay");
+			const detect = stubContentCrop(CROP);
+			stubRecordingPrefs({ autoZoomEnabled: true });
+			// A click at x = 2800 px of the 3420 px frame, in the content.
+			bridge.getTelemetry.mockImplementation(async (path?: string) =>
+				path === SECOND_PATH ? clickAt(2000, 2800 / 3420, 0.5) : [],
+			);
+
+			await importPendingRecording();
+
+			expect(detect).toHaveBeenCalledWith(SECOND_PATH, 5);
+			const doc = useProjectStore.getState().document as AxcutDocument;
+			const take = doc.timeline.clips[1];
+			expect(take?.cropRegion).toEqual(CROP);
+			expect(doc.timeline.clips[0]?.cropRegion).toBeUndefined();
+			const zoom = doc.zoomRanges.find((z) => "clipId" in z && z.clipId === take?.id);
+			// In the crop's frame: 2800 of 3032 px.
+			expect(zoom?.focus.cx).toBeCloseTo(2800 / 3032, 6);
+			expect(zoom?.focus.cy).toBeCloseTo(0.5, 6);
+			// Still one undo step for the take.
+			expect(past).toHaveLength(1);
+		});
+
+		it("leaves the take whole when the option is off", async () => {
+			setAutoContentCropEnabled(false);
+			stubTake({ projectId: PROJECT_ID, mode: "append" });
+			const detect = stubContentCrop(CROP);
+
+			await importPendingRecording();
+
+			expect(detect).not.toHaveBeenCalled();
+			const doc = useProjectStore.getState().document as AxcutDocument;
+			expect(doc.timeline.clips[1]?.cropRegion).toBeUndefined();
+		});
+
+		it("leaves the take whole when its frame has no padding", async () => {
+			stubTake({ projectId: PROJECT_ID, mode: "append" });
+			stubContentCrop(null);
+
+			await importPendingRecording();
+
+			const doc = useProjectStore.getState().document as AxcutDocument;
+			expect(doc.timeline.clips[1]?.cropRegion).toBeUndefined();
 		});
 	});
 

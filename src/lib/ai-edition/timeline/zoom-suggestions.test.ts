@@ -304,6 +304,33 @@ describe("buildAutoZoomSuggestionsForClips", () => {
 		}
 	});
 
+	it("reads a cropped clip's clicks in the crop's frame, and drops those outside it", () => {
+		// The evidence take: 3420x1902, content 3032 px wide, cropped to the content.
+		const crop = { x: 0, y: 0, width: 3032 / 3420, height: 1 };
+		const cropped = { ...clip("clip_1", "a1", 0, 10, 0), cropRegion: crop };
+		const suggestions = buildAutoZoomSuggestionsForClips({
+			telemetryByAssetId: telemetryOf([
+				click(4000, 2800 / 3420, 0.25),
+				{ timeMs: 9500, cx: 0.4, cy: 0.6 },
+			]),
+			clips: [cropped],
+			existingRegions: [],
+		});
+		expect(suggestions).toHaveLength(1);
+		expect(suggestions[0].focus.cx).toBeCloseTo(2800 / 3032, 6);
+		expect(suggestions[0].focus.cy).toBeCloseTo(0.25, 6);
+
+		const outside = buildAutoZoomSuggestionsForClips({
+			telemetryByAssetId: telemetryOf([
+				click(4000, 3300 / 3420, 0.25),
+				{ timeMs: 9500, cx: 0.4, cy: 0.6 },
+			]),
+			clips: [cropped],
+			existingRegions: [],
+		});
+		expect(outside).toEqual([]);
+	});
+
 	it("shifts a click by the clip's own source in-point", () => {
 		// A clip that starts 30s into the recording: source 34s is ruler 4s.
 		const suggestions = buildAutoZoomSuggestionsForClips({

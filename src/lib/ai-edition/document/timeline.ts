@@ -1131,7 +1131,10 @@ export function duplicateClip(
 export function insertAssetClip(
 	document: AxcutDocument,
 	index: number,
-	clip: Pick<AxcutClip, "id" | "assetId" | "sourceStartSec" | "origin" | "reason"> & {
+	clip: Pick<
+		AxcutClip,
+		"id" | "assetId" | "sourceStartSec" | "origin" | "reason" | "cropRegion"
+	> & {
 		sourceEndSec: number;
 	},
 ): AxcutDocument {

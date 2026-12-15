@@ -119,6 +119,8 @@
 		"editableCursor": "Con trỏ có thể chỉnh sửa",
 		"editableCursorTip": "Bật: con trỏ có thể chỉnh sửa, có đổi kiểu và thu phóng tự động. Tắt: con trỏ hệ thống, được ghi vào video.",
 		"autoZoom": "Tự động phóng to sau khi ghi",
+		"autoContentCrop": "Crop blank edges",
+		"autoContentCropTip": "Crops a window recording to the window when the video has a blank strip beside it (a window in full screen on a Mac).",
 		"hideDesktopIcons": "Ẩn biểu tượng màn hình nền",
 		"hideDesktopIconsHintMac": "Loại các biểu tượng màn hình nền khỏi bản ghi màn hình. Chúng vẫn ở trên màn hình nền của bạn.",
 		"hideDesktopIconsHintWindows": "Che các biểu tượng màn hình nền khi ghi. Chúng trở lại khi dừng.",
@@ -525,5 +527,11 @@
 			"appended": "Take added to the end of this project",
 			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
 		}
+	},
+	"contentCrop": {
+		"offerTitle": "This recording has a blank strip. Crop it?",
+		"offerDescription": "About {{percent}}% of the frame is empty padding. Cropping keeps the screen centered and zooms on it.",
+		"crop": "Crop",
+		"cropped": "Recording cropped to its content"
 	}
 }

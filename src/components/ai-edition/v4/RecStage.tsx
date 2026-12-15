@@ -3,6 +3,7 @@ import {
 	CameraOff,
 	ChevronDown,
 	Clapperboard,
+	Crop,
 	FolderOpen,
 	LayoutGrid,
 	Loader2,
@@ -26,6 +27,10 @@ import { useCameraPreviewStream } from "@/hooks/useCameraPreviewStream";
 import { useEditableCursorAvailable } from "@/hooks/useEditableCursorAvailable";
 import { useMicrophoneDevices } from "@/hooks/useMicrophoneDevices";
 import { usePortalOwnsSource } from "@/hooks/usePortalOwnsSource";
+import {
+	isAutoContentCropEnabled,
+	setAutoContentCropEnabled,
+} from "@/lib/ai-edition/contentCropPrefs";
 import {
 	DEMO_MODE_RECORDING_PREFS,
 	DEMO_MODE_SOURCE_KIND,
@@ -362,6 +367,8 @@ export function RecStage({
 	// macOS leaves the icons out of the capture; Windows covers them for the take. Linux
 	// records through the portal, which offers neither, so the row would do nothing there.
 	const platform = getPlatform();
+	// The blank strip only happens on macOS (ScreenCaptureKit's scale-to-fit padding).
+	const [autoContentCrop, setAutoContentCrop] = useState(isAutoContentCropEnabled);
 	const desktopIconsHint =
 		platform === "darwin"
 			? t("rec.hideDesktopIconsHintMac")
@@ -713,6 +720,30 @@ export function RecStage({
 							>
 								{prefs.autoZoomEnabled ? t("rec.on") : t("rec.off")}
 							</button>
+						</div>
+					) : null}
+
+					{platform === "darwin" ? (
+						<div className={styles.recRow}>
+							<div id={rowLabelId("autoContentCrop")} className={styles.recRowLabel}>
+								<Crop size={15} />
+								{t("rec.autoContentCrop")}
+							</div>
+							<Tooltip content={t("rec.autoContentCropTip")} side="top">
+								<button
+									type="button"
+									className={`${styles.recToggleBtn}${autoContentCrop ? ` ${styles.on}` : ""}`}
+									aria-labelledby={rowLabelId("autoContentCrop")}
+									aria-pressed={autoContentCrop}
+									onClick={() => {
+										const next = !isAutoContentCropEnabled();
+										setAutoContentCropEnabled(next);
+										setAutoContentCrop(next);
+									}}
+								>
+									{autoContentCrop ? t("rec.on") : t("rec.off")}
+								</button>
+							</Tooltip>
 						</div>
 					) : null}
 

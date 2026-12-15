@@ -119,6 +119,8 @@
 		"editableCursor": "Edytowalny kursor",
 		"editableCursorTip": "Włączone: edytowalny kursor z możliwością zmiany wyglądu i auto-powiększaniem. Wyłączone: kursor systemowy w wideo.",
 		"autoZoom": "Automatyczne powiększanie po nagraniu",
+		"autoContentCrop": "Crop blank edges",
+		"autoContentCropTip": "Crops a window recording to the window when the video has a blank strip beside it (a window in full screen on a Mac).",
 		"hideDesktopIcons": "Ukryj ikony pulpitu",
 		"hideDesktopIconsHintMac": "Pomija ikony pulpitu w nagraniach ekranu. Pozostają na pulpicie.",
 		"hideDesktopIconsHintWindows": "Zasłania ikony pulpitu podczas nagrywania. Wracają po zatrzymaniu.",
@@ -525,5 +527,11 @@
 			"appended": "Take added to the end of this project",
 			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
 		}
+	},
+	"contentCrop": {
+		"offerTitle": "This recording has a blank strip. Crop it?",
+		"offerDescription": "About {{percent}}% of the frame is empty padding. Cropping keeps the screen centered and zooms on it.",
+		"crop": "Crop",
+		"cropped": "Recording cropped to its content"
 	}
 }

@@ -119,6 +119,8 @@
 		"editableCursor": "Editable cursor",
 		"editableCursorTip": "On: editable cursor, with restyling and auto-zoom. Off: system cursor, recorded in the video.",
 		"autoZoom": "Auto-zoom after recording",
+		"autoContentCrop": "Crop blank edges",
+		"autoContentCropTip": "Crops a window recording to the window when the video has a blank strip beside it (a window in full screen on a Mac).",
 		"hideDesktopIcons": "Hide desktop icons",
 		"hideDesktopIconsHintMac": "Leaves the desktop icons out of screen recordings. They stay on your desktop.",
 		"hideDesktopIconsHintWindows": "Covers the desktop icons while you record. They return when it stops.",
@@ -525,5 +527,11 @@
 			"appended": "Take added to the end of this project",
 			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
 		}
+	},
+	"contentCrop": {
+		"offerTitle": "This recording has a blank strip. Crop it?",
+		"offerDescription": "About {{percent}}% of the frame is empty padding. Cropping keeps the screen centered and zooms on it.",
+		"crop": "Crop",
+		"cropped": "Recording cropped to its content"
 	}
 }

@@ -25,7 +25,7 @@ export function appendTakeIndex(document: AxcutDocument): number {
 
 export type TakeClip = Pick<
 	AxcutClip,
-	"id" | "assetId" | "sourceStartSec" | "origin" | "reason"
+	"id" | "assetId" | "sourceStartSec" | "origin" | "reason" | "cropRegion"
 > & {
 	sourceEndSec: number;
 };

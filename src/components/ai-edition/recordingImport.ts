@@ -15,6 +15,7 @@
 // after this point is the CLI runner, which lives in its own process.
 
 import type { CursorTelemetryPoint } from "@/components/video-editor/types";
+import { isAutoContentCropEnabled } from "@/lib/ai-edition/contentCropPrefs";
 import { brandCardClipIds } from "@/lib/ai-edition/document/brandCardIds";
 import { createId } from "@/lib/ai-edition/document/ids";
 import { placeTake, type TakeClip, zoomsOnAsset } from "@/lib/ai-edition/document/takes";
@@ -24,6 +25,7 @@ import {
 	insertAssetClip,
 	PLACEHOLDER_DURATION_SEC,
 } from "@/lib/ai-edition/document/timeline";
+import { readRecordingContentCrop } from "@/lib/ai-edition/recordingContentCrop";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { isAutoSmoothJoinsEnabled } from "@/lib/ai-edition/smoothJoinsPrefs";
 import {
@@ -554,6 +556,15 @@ export async function importPendingRecording(
 		if (cursorCaptureMode !== "system") {
 			markFreshRecordingAutoZoomPending(screenPath, { joined: target !== null });
 		}
+		// The take's blank padding (a macOS window in a full-screen Space), cropped away from the
+		// start so framing, zooms and the cursor only see the content. Asked now, in parallel
+		// with what follows; a native take answers from its capture sidecar at once.
+		const contentCrop = isAutoContentCropEnabled()
+			? readRecordingContentCrop(
+					screenPath,
+					screenDurationMs === undefined ? undefined : screenDurationMs / 1000,
+				)
+			: Promise.resolve(null);
 		// Consumed: the recording now lives in a project. Cleared here rather than
 		// after the timeline seed below so a failure down there can't hand the same
 		// recording to the next editor window.
@@ -583,6 +594,7 @@ export async function importPendingRecording(
 			});
 		}
 
+		const cropRegion = await contentCrop;
 		const { document: doc, saveDocument } = useProjectStore.getState();
 		const asset = doc?.assets.find((item) => item.id === imported?.id);
 		const canPlace =
@@ -612,6 +624,7 @@ export async function importPendingRecording(
 				sourceEndSec: durationSec ?? PLACEHOLDER_DURATION_SEC,
 				origin: "system" as const,
 				reason: target ? "Recorded take" : "Auto-imported recording",
+				...(cropRegion ? { cropRegion } : {}),
 			};
 			let saved: boolean;
 			if (target) {

@@ -119,6 +119,8 @@
 		"editableCursor": "編集可能なカーソル",
 		"editableCursorTip": "オン：スタイルを変更でき、自動ズームも使える編集可能なカーソル。オフ：動画にそのまま記録されるシステムカーソル。",
 		"autoZoom": "録画後に自動ズーム",
+		"autoContentCrop": "Crop blank edges",
+		"autoContentCropTip": "Crops a window recording to the window when the video has a blank strip beside it (a window in full screen on a Mac).",
 		"hideDesktopIcons": "デスクトップアイコンを隠す",
 		"hideDesktopIconsHintMac": "画面収録からデスクトップアイコンを除外します。デスクトップ上には残ります。",
 		"hideDesktopIconsHintWindows": "録画中はデスクトップアイコンを覆い隠します。録画が終わるとアイコンは元に戻ります。",
@@ -525,5 +527,11 @@
 			"appended": "Take added to the end of this project",
 			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
 		}
+	},
+	"contentCrop": {
+		"offerTitle": "This recording has a blank strip. Crop it?",
+		"offerDescription": "About {{percent}}% of the frame is empty padding. Cropping keeps the screen centered and zooms on it.",
+		"crop": "Crop",
+		"cropped": "Recording cropped to its content"
 	}
 }

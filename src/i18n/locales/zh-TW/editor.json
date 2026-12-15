@@ -119,6 +119,8 @@
 		"editableCursor": "可編輯游標",
 		"editableCursorTip": "開啟後可修改游標樣式並使用自動縮放；關閉後，系統游標會直接錄製到影片中",
 		"autoZoom": "錄製後自動縮放",
+		"autoContentCrop": "Crop blank edges",
+		"autoContentCropTip": "Crops a window recording to the window when the video has a blank strip beside it (a window in full screen on a Mac).",
 		"hideDesktopIcons": "隱藏桌面圖示",
 		"hideDesktopIconsHintMac": "在螢幕錄製中略去桌面圖示。它們仍會留在你的桌面上。",
 		"hideDesktopIconsHintWindows": "錄製時遮住桌面圖示。停止後會恢復。",
@@ -525,5 +527,11 @@
 			"appended": "Take added to the end of this project",
 			"replaced": "Take recorded. It replaced the clip; Undo brings the old one back."
 		}
+	},
+	"contentCrop": {
+		"offerTitle": "This recording has a blank strip. Crop it?",
+		"offerDescription": "About {{percent}}% of the frame is empty padding. Cropping keeps the screen centered and zooms on it.",
+		"crop": "Crop",
+		"cropped": "Recording cropped to its content"
 	}
 }

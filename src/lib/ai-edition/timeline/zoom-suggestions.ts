@@ -13,6 +13,7 @@
 
 import type { CursorTelemetryPoint, ZoomFocus } from "@/components/video-editor/types";
 import { zoomTransitionMs } from "@/lib/zoomMath/constants";
+import { pointInCrop } from "../document/contentCrop";
 import type { AxcutClip } from "../schema";
 import { DEFAULT_ZOOM_DEPTH, ZOOM_DEPTH_SCALES, type ZoomDepth } from "./zoom-scale";
 
@@ -397,7 +398,19 @@ export function buildAutoZoomSuggestionsForClips(options: {
 			.filter(
 				(sample) => sample.timeMs >= sourceOffsetMs && sample.timeMs <= sourceOffsetMs + windowMs,
 			)
-			.map((sample) => ({ ...sample, timeMs: sample.timeMs - sourceOffsetMs }));
+			// Telemetry is normalized to the full frame; a zoom's focus is in the clip's crop
+			// (the compositor's convention), so a cropped clip reads its clicks there. A pointer
+			// outside the crop is out of the picture, like a hidden one.
+			.map((sample) => {
+				const point = pointInCrop(sample, clip.cropRegion);
+				const inside = point.cx >= 0 && point.cx <= 1 && point.cy >= 0 && point.cy <= 1;
+				return {
+					...sample,
+					...point,
+					...(inside ? {} : { visible: false }),
+					timeMs: sample.timeMs - sourceOffsetMs,
+				};
+			});
 		const clicks = visibleClicks(
 			clipTelemetry,
 			windowMs,
