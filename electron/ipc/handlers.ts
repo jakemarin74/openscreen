@@ -4234,11 +4234,14 @@ export function registerIpcHandlers(
 				);
 			}
 			await writePendingStepMarks(screenVideoPath);
+			// Optional for every take, not only a recovered one: without it the editor measures the
+			// frames instead, so a failed write must never turn a good take into a failed stop.
 			const captureSidecar = nativeMacCaptureSidecar();
 			if (captureSidecar) {
-				await writeAlongside("capture geometry", captureSidecarPath(screenVideoPath), () =>
-					writeCaptureSidecar(screenVideoPath, captureSidecar),
-				);
+				await writeCaptureSidecar(screenVideoPath, captureSidecar).catch(async (error) => {
+					console.warn("[native-sck] could not write the take's capture geometry:", error);
+					await fs.rm(captureSidecarPath(screenVideoPath), { force: true }).catch(() => undefined);
+				});
 			}
 
 			const session: RecordingSession = {
