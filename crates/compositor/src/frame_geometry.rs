@@ -7713,6 +7713,49 @@ mod tests {
         assert!((c[0] - want[0]).abs() < 1e-5 && (c[1] - want[1]).abs() < 1e-5, "{c:?} vs {want:?}");
     }
 
+    /// A macOS window take in a full-screen Space: a 3420x1902 frame whose content is 3032 px
+    /// wide, then black padding, cropped to the content by the editor. The cursor track stays
+    /// normalized to the FULL frame; drawn through the crop, a pointer at x = 2800 px must land
+    /// at 2800 / 3032 of the screen box, not 2800 / 3420.
+    #[test]
+    fn cursor_of_a_content_cropped_window_take_lands_on_the_content() {
+        let cfg = crate::config::all().pop().expect("au moins une config");
+        let crop_w = 3032.0f32 / 3420.0;
+        let scene = turn_scene(0, &format!(r#"{{"x":0,"y":0,"width":{crop_w},"height":1}}"#));
+        let g = framed_plan(&scene);
+        let center = |x: f32, y: f32| -> [f32; 2] {
+            let mut live = live_params_from_scene(&scene);
+            live.cursor_model3d = false;
+            let plan = plan_cursor(
+                &g,
+                &CursorPlanInput {
+                    render_px: RENDER,
+                    u_max: 1.0,
+                    v_max: 1080.0 / 1088.0,
+                    cfg: &cfg,
+                    live,
+                    scene: Some(&scene),
+                    track: parked_track(x, y),
+                    t: 1.5,
+                },
+            )
+            .expect("cursor in view");
+            match plan.placement {
+                CursorPlacement::Upright { center } => center,
+                _ => panic!("upright screen, flat sprite"),
+            }
+        };
+        let d = g.s_dst;
+        for (px, y) in [(2800.0f32, 0.5f32), (100.0, 0.2), (3031.0, 0.9)] {
+            let c = center(px / 3420.0, y);
+            let want = [d[0] + px / 3032.0 * d[2], d[1] + y * d[3]];
+            assert!(
+                (c[0] - want[0]).abs() < 1e-4 && (c[1] - want[1]).abs() < 1e-4,
+                "x = {px} px: {c:?} vs {want:?}"
+            );
+        }
+    }
+
     /// Le curseur est sur le métrage : le slot le rogne aussi.
     #[test]
     fn the_cursor_is_clipped_to_the_slot() {
