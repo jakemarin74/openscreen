@@ -18,6 +18,12 @@ import {
 	referenceClipDims,
 	resolveAspectRatioValue,
 } from "@/lib/ai-edition/document/outputFormat";
+import {
+	documentOfScenes,
+	listScenes,
+	type Scene,
+	sceneFileName,
+} from "@/lib/ai-edition/document/scenes";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { clipCameraSource } from "@/lib/ai-edition/timeline/camera";
@@ -50,12 +56,17 @@ import { exportErrorMessage } from "./exportError";
 import { ModalShell } from "./Modals";
 import styles from "./NewEditorShell.module.css";
 import { Toggle } from "./RightPanes";
+import { SceneNameInput } from "./scenes/SceneNameInput";
+import { useScenes } from "./scenes/useScenes";
 
 type Phase = "idle" | "configuring" | "rendering" | "writing" | "done" | "error";
 
 interface ActiveExport {
+	/** The file being rendered: a batch of scenes gives each one its own. */
 	id: string;
 	cancelRequested: boolean;
+	/** More files follow the current one, so a cancel still has something to stop. */
+	hasMore: boolean;
 	unsubscribe?: () => void;
 }
 
@@ -97,6 +108,10 @@ function openRepoPage(): void {
 		.catch((err) => console.warn("[export] could not open the repo page:", err));
 }
 
+function folderOf(filePath: string): string {
+	return filePath.replace(/[\\/][^\\/]*$/, "");
+}
+
 function revealExportedFile(filePath: string): void {
 	void window.electronAPI
 		?.revealInFolder?.(filePath)
@@ -108,6 +123,43 @@ function revealExportedFile(filePath: string): void {
 		.catch((err) => {
 			console.warn("[export] failed to reveal the file in its folder:", err);
 		});
+}
+
+/** One file to write: what it shows, and the scene's name when it is one of several. */
+interface ExportPart {
+	document: AxcutDocument;
+	fileStem: string;
+	label: string | null;
+}
+
+/**
+ * Per-clip EFFECTIVE (post-crop) dims give the smallest clip's true (cropped) footprint: what
+ * "Source" quality targets. Sizing to the SMALLEST clip's own resolution means no clip on the
+ * timeline is ever upscaled past its true footprint by picking Source. It also feeds the upscale
+ * badge on the fixed 720p/1080p tiers, which can still genuinely upscale a small clip. Crop is
+ * per-clip, so this iterates clips, not assets.
+ *
+ * With no probed dims, `referenceClipDims` is the same fallback the scene's output frame is built
+ * from. Sending no size at all made the native side encode its own 1920x1080, a 16:9 file for a
+ * 9:16 preview.
+ */
+function smallestSourceDims(document: AxcutDocument): Dims {
+	return (
+		pickExtremeDims(collectEffectiveClipDims(document), "smallest") ?? referenceClipDims(document)
+	);
+}
+
+/** Output dimensions (and bitrate) `document` is exported at in a given tier. The aspect is the
+ *  timeline's selected ratio, read through the same typed façade as the compositor's scene. */
+function outputDimsFor(document: AxcutDocument, quality: ExportQuality, frameRate: Mp4FrameRate) {
+	const source = smallestSourceDims(document);
+	return calculateMp4ExportSettings({
+		quality,
+		sourceWidth: source.width,
+		sourceHeight: source.height,
+		aspectRatioValue: resolveAspectRatioValue(document, getEditorSettings(document).aspectRatio),
+		frameRate,
+	});
 }
 
 /** Maps the document's timeline to the native multiclip export contract: ordered,
@@ -174,7 +226,15 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [progress, setProgress] = useState<ExportProgress | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [savedPath, setSavedPath] = useState<string | null>(null);
+	const [savedPaths, setSavedPaths] = useState<string[]>([]);
+	// What to export. The scenes are remembered by id, so a rename or a reorder keeps the choice.
+	const [scope, setScope] = useState<"project" | "scenes">("project");
+	const [pickedScenes, setPickedScenes] = useState<ReadonlySet<string>>(new Set());
+	const [combine, setCombine] = useState(false);
+	const { rename: renameScene } = useScenes();
+	// A name typed here is used at once, while its save is still on its way to the document.
+	const [typedNames, setTypedNames] = useState<Record<string, string>>({});
+	const [batch, setBatch] = useState<{ current: number; total: number; name: string } | null>(null);
 	// Null until the main process says this export is the one that earns the ask, and null again
 	// the moment the user answers. The renderer never sees the counters behind that decision.
 	const [starPrompt, setStarPrompt] = useState<{ store: boolean } | null>(null);
@@ -209,58 +269,44 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 		[document],
 	);
 
-	// Per-clip EFFECTIVE (post-crop) dims — single source of truth for both the "largest"
-	// and "smallest" picks below, computed once instead of two near-identical hand-rolled
-	// reduce+fallback loops. Crop is per-clip, so this must iterate clips, not assets: the
-	// same recording can be cropped differently in two different clips on the timeline.
-	const effectiveClipDims = useMemo<Dims[]>(
-		() => (document ? collectEffectiveClipDims(document) : []),
-		[document],
-	);
-	// (The "largest clip" pick lived here for the old renderer-side GIF path, which
-	// sized to the best available footage independently of the quality tier. GIF now
-	// goes through the same native exporter as MP4 and starts from its "Source" size, so
-	// only the smallest-clip pick below is still needed.)
-
-	// Smallest clip's true (cropped) footprint on the timeline — a multiclip timeline can mix
-	// crops/resolutions, so this is what "Source" quality actually targets: sizing to the
-	// SMALLEST clip's own resolution means no clip on the timeline is ever upscaled past its
-	// true footprint by picking Source. It also feeds the upscale badge on the fixed
-	// 720p/1080p tiers, which can still genuinely upscale a small clip.
-	// Never null while there is a document: with no probed dims, `referenceClipDims` is the same
-	// fallback the scene's output frame is built from. A null here used to send no size at all,
-	// and the native side then encoded its own 1920x1080, a 16:9 file for a 9:16 preview.
-	const smallestSource = useMemo(
+	const scenes = useMemo<Scene[]>(
 		() =>
-			pickExtremeDims(effectiveClipDims, "smallest") ??
-			(document ? referenceClipDims(document) : null),
-		[effectiveClipDims, document],
+			document
+				? listScenes(document).map((scene) =>
+						scene.id in typedNames ? { ...scene, name: typedNames[scene.id] || null } : scene,
+					)
+				: [],
+		[document, typedNames],
 	);
+	const sceneLabel = (scene: Scene) =>
+		scene.name ?? t("exportDialog.sceneNumbered", { number: scene.number });
+	const chosenScenes =
+		scope === "scenes" ? scenes.filter((scene) => pickedScenes.has(scene.id)) : [];
+	const separate = chosenScenes.length > 1 && !combine;
+	// Laying scenes out on their own walks the whole document, so only when the choice changes.
+	const chosenKey = chosenScenes.map((scene) => scene.id).join("\n");
+	const partDocuments = useMemo<AxcutDocument[]>(() => {
+		if (!open || !document) return [];
+		if (scope === "project") return [document];
+		const ids = chosenKey ? chosenKey.split("\n") : [];
+		if (ids.length === 0) return [];
+		return separate
+			? ids.map((id) => documentOfScenes(document, new Set([id])))
+			: [documentOfScenes(document, new Set(ids))];
+	}, [open, document, scope, chosenKey, separate]);
 
-	// Aspect the export normalizes to: the timeline's selected ratio (mirrors documentExporter),
-	// so the sizes shown match what the export produces. Read through `getEditorSettings` — the
-	// same typed façade the ratio dropdown writes through and `buildSceneDescription` reads — so
-	// this dialog can't drift from the compositor if the storage ever moves. `resolveAspectRatioValue`
-	// owns the legacy "native" case (uncropped reference asset), previously hand-rolled here.
-	const EXPORT_ASPECT = useMemo(
-		() => resolveAspectRatioValue(document, getEditorSettings(document).aspectRatio),
-		[document],
-	);
-	// Output dimensions the export will produce for a given tier, from the (crop-aware)
-	// SMALLEST clip on the timeline — see `smallestSource` above for why. Only "Source"
-	// quality actually uses these as its target size; 720p/1080p target a fixed short side
-	// regardless (`calculateDimensionsForShortSide`), so this only changes what "Source"
-	// resolves to.
-	const tierOutputDims = (value: ExportQuality) =>
-		smallestSource
-			? calculateMp4ExportSettings({
-					quality: value,
-					sourceWidth: smallestSource.width,
-					sourceHeight: smallestSource.height,
-					aspectRatioValue: EXPORT_ASPECT,
-					frameRate: fps,
-				})
-			: null;
+	// The size each tier writes. Null when there is nothing to size, or when the files of a batch
+	// come out at different sizes and no single figure would be true.
+	const tierOutputDims = (value: ExportQuality) => {
+		const all = partDocuments.map((part) => outputDimsFor(part, value, fps));
+		const first = all[0];
+		if (!first) return null;
+		return all.every((d) => d.width === first.width && d.height === first.height) ? first : null;
+	};
+	const tierUpscales = (value: ExportQuality) =>
+		partDocuments.some((part) =>
+			wouldUpscale(outputDimsFor(part, value, fps), smallestSourceDims(part)),
+		);
 
 	// GIF is 8-bit indexed and grows fast with area, so the size preset caps the output
 	// height. It starts from the "Source" size, never from the quality tier: that control is
@@ -268,10 +314,8 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	// size the GIF (a 640x360 clip gave 852x480 after the 1080p tier, 640x360 after Source).
 	// So no preset upscales and `original` is the source size. The native side falls back
 	// to its own defaults when undefined.
-	const gifOutputDims = (preset: GifSizePreset): { width?: number; height?: number } => {
-		const source = tierOutputDims("source");
-		return source ? gifPresetDims(preset, source) : {};
-	};
+	const gifOutputDims = (part: AxcutDocument, preset: GifSizePreset) =>
+		gifPresetDims(preset, outputDimsFor(part, "source", fps));
 
 	useEffect(() => {
 		if (!open) {
@@ -281,7 +325,12 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			setPhase("idle");
 			setProgress(null);
 			setError(null);
-			setSavedPath(null);
+			setSavedPaths([]);
+			setBatch(null);
+			setScope("project");
+			setPickedScenes(new Set());
+			setCombine(false);
+			setTypedNames({});
 			setCancelPending(false);
 			// This component stays mounted across `open`, so an unanswered prompt would otherwise
 			// survive the close and reappear on a later export's done panel — a second ask, which
@@ -309,7 +358,8 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			// Native settlement decides the winner and confirms file cleanup. A refusal means the
 			// export finishes on its own (already publishing, or an addon too old to cancel an
 			// MP4), so the dialog goes back to showing its progress.
-			if (!accepted && activeExport.current === job) {
+			// With more files to come the request stands: it stops the batch after this one.
+			if (!accepted && activeExport.current === job && !job.hasMore) {
 				job.cancelRequested = false;
 				setCancelPending(false);
 			}
@@ -334,23 +384,44 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			return;
 		}
 
-		const safeName = (document.project.title || "OpenScreen")
-			.replace(/[^a-z0-9-_]+/gi, "_")
-			.replace(/^_+|_+$/g, "")
-			.slice(0, 60);
-		const suggested = `${safeName || "export"}${format === "gif" ? ".gif" : ".mp4"}`;
+		const extension = format === "gif" ? ".gif" : ".mp4";
+		const projectStem =
+			(document.project.title || "OpenScreen")
+				.replace(/[^a-z0-9-_]+/gi, "_")
+				.replace(/^_+|_+$/g, "")
+				.slice(0, 60) || "export";
+		const parts = partDocuments.map((part, index): ExportPart => {
+			const scene = separate || chosenScenes.length === 1 ? chosenScenes[index] : undefined;
+			const label = scene ? sceneLabel(scene) : null;
+			return {
+				document: part,
+				label,
+				fileStem: label ? sceneFileName(label) || `Scene ${scene?.number}` : projectStem,
+			};
+		});
+		if (parts.length === 0) return;
 
 		setPhase("configuring");
 		setError(null);
 		setProgress(null);
-		setSavedPath(null);
+		setSavedPaths([]);
+		setBatch(null);
 		setCancelPending(false);
 		setStarPrompt(null);
 
-		let pickedPath: string | undefined;
+		const fileNames = parts.map((part) => `${part.fileStem}${extension}`);
+		let pickedPaths: string[] | undefined;
 		try {
-			const picker = await window.electronAPI?.pickExportSavePath?.(suggested);
-			pickedPath = picker && "path" in picker ? picker.path : undefined;
+			if (parts.length === 1) {
+				const picker = await window.electronAPI?.pickExportSavePath?.(fileNames[0]);
+				if (picker && "path" in picker && picker.path) pickedPaths = [picker.path];
+			} else {
+				const picker = await window.electronAPI?.pickExportFolder?.(fileNames);
+				if (picker && !picker.success && !picker.canceled) {
+					throw new Error(picker.message ?? t("exportDialog.exportFailedGeneric"));
+				}
+				pickedPaths = picker?.paths;
+			}
 		} catch (err) {
 			if (generation !== pickerGeneration.current) return;
 			setError(err instanceof Error ? err.message : String(err));
@@ -358,151 +429,190 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			return;
 		}
 		if (generation !== pickerGeneration.current) return;
-		if (!pickedPath) {
+		if (!pickedPaths || pickedPaths.length !== parts.length) {
 			setPhase("idle");
 			return;
 		}
 
-		// Both formats go through the native D3D exporter — same clips, same scene,
-		// same frame walk in the compositor crate; only the container differs. There
-		// is no CPU/web fallback: that path silently regressed to an ultra-slow CPU
-		// render once, which is exactly the failure mode a flag-gated fallback
-		// invites. Background/layout/webcam/cursor/effects come from the same scene
-		// as the live preview, so an export can no longer disagree with what the
-		// user previewed.
-		//
-		// The click sound's hits are read out of the take's sidecar into a cache the scene build
-		// reads synchronously, so the read happens here — before anything is composed. Clicks
-		// that will not load must not cost the user their export.
-		await prepareClickSound(document).catch(() => undefined);
-		// A close during that read has already run the cleanup, which had no job to cancel yet.
-		if (generation !== pickerGeneration.current) return;
-		{
-			const job: ActiveExport = { id: crypto.randomUUID(), cancelRequested: false };
-			activeExport.current = job;
-			setPhase("rendering");
-			// Render the real timeline when there are clips; else fall back to the fixture.
-			const clips = buildNativeClipList(document);
-			// GIF runs at its own frame rate, so the progress total has to use it.
-			const outFps = format === "gif" ? gifFrameRate : fps;
-			// Total frames the encoder will produce, known upfront from the timeline — the
-			// native side only reports frames AFTER composing one (onNativeExportProgress),
-			// it doesn't know or send a total, so this is computed here to turn that raw
-			// count into a percentage.
-			//
-			// It has to count SPEED-ADJUSTED frames, not source seconds: a clip under a 1.25x
-			// region emits 80% of `duration * fps`, which is where the "frozen at ~80%" of
-			// OpenScreen#371 came from — the bar climbed to 80% and the export finished
-			// there. `outputFrameCount` mirrors the compositor's own span arithmetic.
-			const sceneDesc = buildSceneDescription(document);
-			const totalFrames = outputFrameCount(clips, sceneDesc.speedRegions, outFps);
-			const startedAt = Date.now();
-			const unsubscribeProgress = window.electronAPI?.onNativeExportProgress?.(
-				(frames, exportId) => {
-					if (activeExport.current !== job || job.cancelRequested || exportId !== job.id) return;
-					const elapsedS = (Date.now() - startedAt) / 1000;
-					const fractionDone = Math.min(1, frames / totalFrames);
-					const estimatedTimeRemaining = fractionDone > 0 ? elapsedS / fractionDone - elapsedS : 0;
-					setProgress({
-						currentFrame: frames,
-						totalFrames,
-						percentage: fractionDone * 100,
-						estimatedTimeRemaining,
-					});
-				},
-			);
-			job.unsubscribe = unsubscribeProgress;
-			try {
-				// The webcam background effect is applied by the compositor from the scene,
-				// so the clip list needs no pre-rendering pass.
-				const exportClips = clips;
-
-				const sceneJson = JSON.stringify(sceneDesc);
-				const outDims = tierOutputDims(quality);
-				if (exportClips.length === 0) {
-					throw new Error(t("exportDialog.nothingToExport"));
-				}
-				const stats =
-					format === "gif"
-						? await exportGifNative(
-								exportClips,
-								pickedPath,
-								sceneJson,
-								{
-									...gifOutputDims(gifSize),
-									fps: gifFrameRate,
-									// 0 = infinite, the historical GIF default; 1 = play once.
-									loopCount: gifLoop ? 0 : 1,
-								},
-								job.id,
-							)
-						: await exportMultiNative(
-								exportClips,
-								pickedPath,
-								sceneJson,
-								{
-									width: outDims?.width,
-									height: outDims?.height,
-									fps,
-									// H.264 only. The native pipeline still encodes H.265, but nothing
-									// offers it: it is software-only on Linux, slower than software on the
-									// measured Macs, and the files half the players cannot open.
-									codec: "h264",
-									bitrate: outDims?.bitrate,
-								},
-								job.id,
-							);
-				if (activeExport.current !== job) return;
-				if (format !== "gif" && exportIsSilent(document, sceneDesc)) {
-					await removeAudioStream(pickedPath);
-					if (activeExport.current !== job) return;
-				}
-				setSavedPath(pickedPath);
-				setPhase("done");
-				// Reported after the export succeeded, so a cancelled or failed run never counts.
-				// Main owns the whole decision; a failure here simply means no ask, which is the
-				// safe direction for something that may only ever happen once.
-				void window.electronAPI
-					?.starPromptExportFinished?.()
-					.then((result) => {
-						// The same generation guard the save picker uses: a close or a newer export
-						// invalidates this answer, and an IPC round trip is long enough for either to
-						// have happened. Without it a late "yes" lands on a dialog that has moved on.
-						if (generation !== pickerGeneration.current) return;
-						if (result?.offer) setStarPrompt({ store: result.store });
-					})
-					.catch((err) => console.warn("[export] star prompt check failed:", err));
-				toast.success(t("exportDialog.exportedVideo"), {
-					description: `${pickedPath} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(stats.wallS)}`,
-					action: {
-						label: t("exportDialog.showInFolder"),
-						// The toast is gone in five seconds; the done panel below keeps the same
-						// action around for as long as the dialog is open.
-						onClick: () => revealExportedFile(pickedPath),
-					},
-				});
-			} catch (err) {
-				if (activeExport.current !== job) return;
-				if (err instanceof NativeBridgeRequestError && err.code === "CANCELLED") {
-					setPhase("idle");
-					setProgress(null);
-					setError(null);
+		const job: ActiveExport = { id: "", cancelRequested: false, hasMore: false };
+		const finished: string[] = [];
+		const totals = { videoDurationS: 0, wallS: 0 };
+		/** Cancelled: back to the options, saying so when some files of a batch were already written. */
+		const stopped = () => {
+			setPhase("idle");
+			setProgress(null);
+			setError(null);
+			setBatch(null);
+			if (finished.length > 0) {
+				toast.info(t("exportDialog.stoppedAfter", { count: finished.length }));
+			}
+		};
+		try {
+			for (const [index, part] of parts.entries()) {
+				// Both formats go through the native exporter — same clips, same scene, same frame
+				// walk in the compositor crate; only the container differs. There is no CPU/web
+				// fallback: that path silently regressed to an ultra-slow CPU render once, which is
+				// exactly the failure mode a flag-gated fallback invites. Background/layout/webcam/
+				// cursor/effects come from the same scene as the live preview, so an export can no
+				// longer disagree with what the user previewed.
+				//
+				// The click sound's hits are read out of the take's sidecar into a cache the scene
+				// build reads synchronously, so the read happens here — before anything is composed.
+				// Clicks that will not load must not cost the user their export.
+				await prepareClickSound(part.document).catch(() => undefined);
+				// A close during that read has already run the cleanup, which may have had no job to
+				// cancel yet.
+				if (generation !== pickerGeneration.current) return;
+				if (job.cancelRequested) {
+					stopped();
 					return;
 				}
-				const message = exportErrorMessage(err instanceof Error ? err.message : String(err), t);
-				setError(message);
-				setPhase("error");
-				toast.error(t("exportDialog.exportFailed"), {
-					description: message,
-				});
-			} finally {
-				unsubscribeProgress?.();
-				if (activeExport.current === job) {
-					activeExport.current = null;
-					setCancelPending(false);
+				job.id = crypto.randomUUID();
+				job.hasMore = index < parts.length - 1;
+				activeExport.current = job;
+				setPhase("rendering");
+				setProgress(null);
+				if (parts.length > 1) {
+					setBatch({ current: index + 1, total: parts.length, name: part.label ?? "" });
 				}
+				const stats = await renderPart(part.document, pickedPaths[index], job);
+				if (!stats) return;
+				finished.push(pickedPaths[index]);
+				totals.videoDurationS += stats.videoDurationS;
+				totals.wallS += stats.wallS;
 			}
-			return;
+			setSavedPaths(finished);
+			setPhase("done");
+			// Reported after the export succeeded, so a cancelled or failed run never counts.
+			// Main owns the whole decision; a failure here simply means no ask, which is the
+			// safe direction for something that may only ever happen once.
+			void window.electronAPI
+				?.starPromptExportFinished?.()
+				.then((result) => {
+					// The same generation guard the save picker uses: a close or a newer export
+					// invalidates this answer, and an IPC round trip is long enough for either to
+					// have happened. Without it a late "yes" lands on a dialog that has moved on.
+					if (generation !== pickerGeneration.current) return;
+					if (result?.offer) setStarPrompt({ store: result.store });
+				})
+				.catch((err) => console.warn("[export] star prompt check failed:", err));
+			const where =
+				finished.length === 1
+					? finished[0]
+					: `${t("exportDialog.savedCount", { count: finished.length })} ${folderOf(finished[0])}`;
+			toast.success(t("exportDialog.exportedVideo"), {
+				description: `${where} · ${formatHms(totals.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(totals.wallS)}`,
+				action: {
+					label: t("exportDialog.showInFolder"),
+					// The toast is gone in five seconds; the done panel below keeps the same
+					// action around for as long as the dialog is open.
+					onClick: () => revealExportedFile(finished[0]),
+				},
+			});
+		} catch (err) {
+			if (activeExport.current !== job) return;
+			if (err instanceof NativeBridgeRequestError && err.code === "CANCELLED") {
+				stopped();
+				return;
+			}
+			const reason = exportErrorMessage(err instanceof Error ? err.message : String(err), t);
+			const failed = parts.length > 1 ? parts[finished.length]?.label : null;
+			const message = [
+				failed ? t("exportDialog.sceneFailed", { scene: failed, message: reason }) : reason,
+				finished.length > 0 ? t("exportDialog.stoppedAfter", { count: finished.length }) : "",
+			]
+				.filter(Boolean)
+				.join(" ");
+			setError(message);
+			setPhase("error");
+			toast.error(t("exportDialog.exportFailed"), {
+				description: message,
+			});
+		} finally {
+			if (activeExport.current === job) {
+				activeExport.current = null;
+				setCancelPending(false);
+			}
+		}
+	};
+
+	/** Renders one file. Null when the dialog moved on meanwhile; throws when it fails. */
+	const renderPart = async (part: AxcutDocument, outPath: string, job: ActiveExport) => {
+		const clips = buildNativeClipList(part);
+		// GIF runs at its own frame rate, so the progress total has to use it.
+		const outFps = format === "gif" ? gifFrameRate : fps;
+		// Total frames the encoder will produce, known upfront from the timeline — the
+		// native side only reports frames AFTER composing one (onNativeExportProgress),
+		// it doesn't know or send a total, so this is computed here to turn that raw
+		// count into a percentage.
+		//
+		// It has to count SPEED-ADJUSTED frames, not source seconds: a clip under a 1.25x
+		// region emits 80% of `duration * fps`, which is where the "frozen at ~80%" of
+		// OpenScreen#371 came from — the bar climbed to 80% and the export finished
+		// there. `outputFrameCount` mirrors the compositor's own span arithmetic.
+		const sceneDesc = buildSceneDescription(part);
+		const totalFrames = outputFrameCount(clips, sceneDesc.speedRegions, outFps);
+		const startedAt = Date.now();
+		const exportId = job.id;
+		const unsubscribeProgress = window.electronAPI?.onNativeExportProgress?.(
+			(frames, reportedId) => {
+				if (activeExport.current !== job || job.cancelRequested || reportedId !== exportId) return;
+				const elapsedS = (Date.now() - startedAt) / 1000;
+				const fractionDone = Math.min(1, frames / totalFrames);
+				const estimatedTimeRemaining = fractionDone > 0 ? elapsedS / fractionDone - elapsedS : 0;
+				setProgress({
+					currentFrame: frames,
+					totalFrames,
+					percentage: fractionDone * 100,
+					estimatedTimeRemaining,
+				});
+			},
+		);
+		job.unsubscribe = unsubscribeProgress;
+		try {
+			if (clips.length === 0) {
+				throw new Error(t("exportDialog.nothingToExport"));
+			}
+			const sceneJson = JSON.stringify(sceneDesc);
+			const outDims = outputDimsFor(part, quality, fps);
+			const stats =
+				format === "gif"
+					? await exportGifNative(
+							clips,
+							outPath,
+							sceneJson,
+							{
+								...gifOutputDims(part, gifSize),
+								fps: gifFrameRate,
+								// 0 = infinite, the historical GIF default; 1 = play once.
+								loopCount: gifLoop ? 0 : 1,
+							},
+							exportId,
+						)
+					: await exportMultiNative(
+							clips,
+							outPath,
+							sceneJson,
+							{
+								width: outDims.width,
+								height: outDims.height,
+								fps,
+								// H.264 only. The native pipeline still encodes H.265, but nothing
+								// offers it: it is software-only on Linux, slower than software on the
+								// measured Macs, and the files half the players cannot open.
+								codec: "h264",
+								bitrate: outDims.bitrate,
+							},
+							exportId,
+						);
+			if (activeExport.current !== job) return null;
+			if (format !== "gif" && exportIsSilent(part, sceneDesc)) {
+				await removeAudioStream(outPath);
+				if (activeExport.current !== job) return null;
+			}
+			return stats;
+		} finally {
+			unsubscribeProgress?.();
 		}
 	};
 
@@ -535,6 +645,106 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			subtitle={t("exportDialog.subtitle")}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+				{scenes.length > 0 ? (
+					<section>
+						<div className={styles.groupLabel}>{t("exportDialog.whatToExport")}</div>
+						<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+							{(["project", "scenes"] as const).map((value) => (
+								<button
+									type="button"
+									key={value}
+									disabled={isBusy}
+									aria-pressed={scope === value}
+									onClick={() => setScope(value)}
+									style={segStyle(scope === value)}
+								>
+									{t(value === "project" ? "exportDialog.wholeProject" : "exportDialog.pickScenes")}
+								</button>
+							))}
+						</div>
+						{scope === "scenes" ? (
+							<div
+								style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}
+								data-testid="export-scenes"
+							>
+								{scenes.length > 1 ? (
+									<label style={sceneRowStyle}>
+										<input
+											type="checkbox"
+											disabled={isBusy}
+											checked={chosenScenes.length === scenes.length}
+											onChange={(e) =>
+												setPickedScenes(
+													new Set(e.target.checked ? scenes.map((scene) => scene.id) : []),
+												)
+											}
+										/>
+										{t("exportDialog.selectAllScenes")}
+									</label>
+								) : null}
+								<div
+									style={{
+										display: "flex",
+										flexDirection: "column",
+										gap: 6,
+										maxHeight: 220,
+										overflowY: "auto",
+									}}
+								>
+									{scenes.map((scene) => {
+										const fallback = t("exportDialog.sceneNumbered", { number: scene.number });
+										return (
+											<div key={scene.id} style={sceneRowStyle}>
+												<input
+													type="checkbox"
+													disabled={isBusy}
+													aria-label={t("exportDialog.includeScene", { scene: sceneLabel(scene) })}
+													checked={pickedScenes.has(scene.id)}
+													onChange={(e) => {
+														const next = new Set(pickedScenes);
+														if (e.target.checked) next.add(scene.id);
+														else next.delete(scene.id);
+														setPickedScenes(next);
+													}}
+												/>
+												<SceneNameInput
+													name={scene.name}
+													placeholder={fallback}
+													ariaLabel={t("exportDialog.sceneNameOf", { scene: fallback })}
+													disabled={isBusy}
+													onCommit={(name) => {
+														setTypedNames((names) => ({ ...names, [scene.id]: name }));
+														void renameScene(scene.id, name);
+													}}
+													style={sceneNameStyle}
+												/>
+												<span style={{ color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
+													{formatHms(scene.durationSec)}
+												</span>
+											</div>
+										);
+									})}
+								</div>
+								{chosenScenes.length > 1 ? (
+									<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+										{[false, true].map((value) => (
+											<button
+												type="button"
+												key={String(value)}
+												disabled={isBusy}
+												aria-pressed={combine === value}
+												onClick={() => setCombine(value)}
+												style={segStyle(combine === value)}
+											>
+												{t(value ? "exportDialog.oneFile" : "exportDialog.separateFiles")}
+											</button>
+										))}
+									</div>
+								) : null}
+							</div>
+						) : null}
+					</section>
+				) : null}
 				<div
 					style={{
 						display: "grid",
@@ -592,7 +802,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 										// "Source" produced unflagged. No "Source" special case any more —
 										// its frame is the source's long side at the project ratio, so its
 										// contain scale is never above 1 and the general test covers it.
-										const isUpscale = smallestSource !== null && wouldUpscale(dims, smallestSource);
+										const isUpscale = tierUpscales(q.value);
 										return (
 											<span
 												style={{
@@ -702,7 +912,8 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					progress={progress}
 					error={error}
 					pct={pct}
-					savedPath={savedPath}
+					savedPaths={savedPaths}
+					batch={batch}
 					starPrompt={starPrompt}
 					onAnswerStarPrompt={() => {
 						// Starring and declining are the same answer here: the ask is over. Cleared
@@ -759,7 +970,8 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						type="button"
 						className={`${styles.btn} ${styles.btnPrimary}`}
 						onClick={handleStart}
-						disabled={isBusy || !document}
+						disabled={isBusy || !document || partDocuments.length === 0}
+						title={partDocuments.length === 0 ? t("exportDialog.noSceneSelected") : undefined}
 					>
 						{isBusy ? (
 							<>
@@ -773,7 +985,11 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						) : (
 							<>
 								<Download size={14} />
-								{format === "gif" ? t("exportDialog.exportGif") : t("exportDialog.exportMp4")}
+								{partDocuments.length > 1
+									? t("exportDialog.exportCount", { count: partDocuments.length })
+									: format === "gif"
+										? t("exportDialog.exportGif")
+										: t("exportDialog.exportMp4")}
 							</>
 						)}
 					</button>
@@ -829,7 +1045,8 @@ function ProgressBlock({
 	progress,
 	error,
 	pct,
-	savedPath,
+	savedPaths,
+	batch,
 	starPrompt,
 	onAnswerStarPrompt,
 }: {
@@ -838,7 +1055,8 @@ function ProgressBlock({
 	progress: ExportProgress | null;
 	error: string | null;
 	pct: number;
-	savedPath: string | null;
+	savedPaths: string[];
+	batch: { current: number; total: number; name: string } | null;
 	starPrompt: { store: boolean } | null;
 	onAnswerStarPrompt: () => void;
 }) {
@@ -869,15 +1087,19 @@ function ProgressBlock({
 				}}
 			>
 				<div>
-					{t("exportDialog.savedTo")}{" "}
-					<span style={{ fontFamily: "var(--font-mono)" }}>{savedPath}</span>
+					{savedPaths.length > 1
+						? t("exportDialog.savedCount", { count: savedPaths.length })
+						: t("exportDialog.savedTo")}{" "}
+					<span style={{ fontFamily: "var(--font-mono)" }}>
+						{savedPaths.length > 1 ? folderOf(savedPaths[0]) : savedPaths[0]}
+					</span>
 				</div>
-				{savedPath ? (
+				{savedPaths.length > 0 ? (
 					<button
 						type="button"
 						data-testid="export-show-in-folder"
 						className={`${styles.btn} ${styles.btnSecondary}`}
-						onClick={() => revealExportedFile(savedPath)}
+						onClick={() => revealExportedFile(savedPaths[0])}
 					>
 						<FolderOpen size={14} />
 						{t("exportDialog.showInFolder")}
@@ -968,11 +1190,13 @@ function ProgressBlock({
 				}}
 			>
 				<span style={{ font: "500 13px var(--font-body)", color: "var(--fg-2)" }}>
-					{phase === "writing"
-						? t("exportDialog.writingFile")
-						: format === "gif"
-							? t("exportDialog.renderingGif")
-							: t("exportDialog.renderingFrames")}
+					{batch
+						? t("exportDialog.exportingOf", batch)
+						: phase === "writing"
+							? t("exportDialog.writingFile")
+							: format === "gif"
+								? t("exportDialog.renderingGif")
+								: t("exportDialog.renderingFrames")}
 				</span>
 				<span
 					style={{
@@ -1028,6 +1252,25 @@ function choiceStyle(active: boolean): React.CSSProperties {
 		background: active ? "var(--accent-soft)" : "color-mix(in oklab, var(--fg) 5%, transparent)",
 	};
 }
+
+const sceneRowStyle: React.CSSProperties = {
+	display: "flex",
+	alignItems: "center",
+	gap: 10,
+	color: "var(--fg-2)",
+	font: "500 13px/1.3 var(--font-body)",
+};
+
+const sceneNameStyle: React.CSSProperties = {
+	flex: 1,
+	minWidth: 0,
+	padding: "7px 10px",
+	borderRadius: 8,
+	border: "1px solid var(--border)",
+	background: "var(--surface)",
+	color: "var(--fg)",
+	font: "500 13px/1.2 var(--font-body)",
+};
 
 function segStyle(active: boolean): React.CSSProperties {
 	return {

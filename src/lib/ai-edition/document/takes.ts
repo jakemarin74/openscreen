@@ -12,6 +12,7 @@
 
 import type { AxcutClip, AxcutDocument } from "../schema";
 import { findBrandCard } from "./brandCards";
+import { sceneIdByClip } from "./scenes";
 import type { TakePlacement, TakeTarget } from "./takeTarget";
 import { insertAssetClip, removeClip } from "./timeline";
 
@@ -43,8 +44,13 @@ export function placeTake(
 	if (target.mode === "replace") {
 		const index = document.timeline.clips.findIndex((c) => c.id === target.clipId);
 		if (index >= 0) {
+			// The new take stays in the scene it re-records, and so keeps that scene's name.
+			const sceneId = sceneIdByClip(document).get(target.clipId);
 			const without = removeClip(document, target.clipId);
-			return { document: insertAssetClip(without, index, clip), placement: "replaced" };
+			return {
+				document: insertAssetClip(without, index, { ...clip, ...(sceneId ? { sceneId } : {}) }),
+				placement: "replaced",
+			};
 		}
 	}
 	return {

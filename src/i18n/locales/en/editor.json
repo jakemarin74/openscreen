@@ -233,7 +233,22 @@
 		"noReadableFrames": "No video frames were exported. Check that the clips contain readable video before exporting again.",
 		"cameraEnded": "Cannot export clip {{clip}}: the camera video ends before this clip starts. Record the camera again or remove its track before exporting.",
 		"cameraUnreadable": "Cannot export clip {{clip}}: the camera video has no readable frame at the clip’s start. Record the camera again or remove its track before exporting.",
-		"screenUnreadable": "Cannot export clip {{clip}}: the screen video cannot be read at the clip’s start. Check the recording or adjust the clip before exporting again."
+		"screenUnreadable": "Cannot export clip {{clip}}: the screen video cannot be read at the clip’s start. Check the recording or adjust the clip before exporting again.",
+		"whatToExport": "What to export",
+		"wholeProject": "Whole project",
+		"pickScenes": "Choose scenes",
+		"selectAllScenes": "Select all",
+		"sceneNumbered": "Scene {{number}}",
+		"sceneNameOf": "Name of {{scene}}",
+		"includeScene": "Export {{scene}}",
+		"separateFiles": "A file for each scene",
+		"oneFile": "One combined video",
+		"noSceneSelected": "Select at least one scene.",
+		"exportCount": "Export {{count}} files",
+		"exportingOf": "{{current}} of {{total}}: {{name}}",
+		"savedCount": "{{count}} files saved to",
+		"sceneFailed": "{{scene}}: {{message}}",
+		"stoppedAfter": "Stopped. Files already finished: {{count}}."
 	},
 	"inspector": {
 		"resetFocusPoint": "Reset focus point",

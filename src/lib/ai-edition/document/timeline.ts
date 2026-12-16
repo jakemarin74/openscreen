@@ -944,6 +944,7 @@ export function replaceTimeline(
 				collectWordRefs(document.transcript, slot.interval.startSec, slot.interval.endSec),
 			origin: existing?.origin ?? origin,
 			reason: existing?.reason ?? reason,
+			...(existing?.sceneId ? { sceneId: existing.sceneId } : {}),
 		};
 	});
 
@@ -1133,7 +1134,7 @@ export function insertAssetClip(
 	index: number,
 	clip: Pick<
 		AxcutClip,
-		"id" | "assetId" | "sourceStartSec" | "origin" | "reason" | "cropRegion"
+		"id" | "assetId" | "sourceStartSec" | "origin" | "reason" | "cropRegion" | "sceneId"
 	> & {
 		sourceEndSec: number;
 	},
@@ -1490,7 +1491,8 @@ function joinContiguous(clips: AxcutClip[]): {
 /** Same media, media timecodes that meet, same framing, same camera. Crop, rotation and a
  *  camera recorded over the clip after the fact are the only properties a clip carries that
  *  two otherwise-identical neighbours could legitimately disagree on, so they are the whole
- *  of the guard: joining a face take's clip into its camera-less neighbour would lose it. */
+ *  of the guard: joining a face take's clip into its camera-less neighbour would lose it.
+ *  And the scene: two parts of one recording in two scenes are two clips on purpose. */
 function joinable(left: AxcutClip, right: AxcutClip): boolean {
 	return (
 		left.assetId === right.assetId &&
@@ -1498,7 +1500,8 @@ function joinable(left: AxcutClip, right: AxcutClip): boolean {
 		Math.abs(left.sourceEndSec - right.sourceStartSec) < 1e-6 &&
 		JSON.stringify(left.cropRegion ?? null) === JSON.stringify(right.cropRegion ?? null) &&
 		(left.rotation ?? 0) === (right.rotation ?? 0) &&
-		JSON.stringify(left.camera ?? null) === JSON.stringify(right.camera ?? null)
+		JSON.stringify(left.camera ?? null) === JSON.stringify(right.camera ?? null) &&
+		(left.sceneId ?? left.assetId) === (right.sceneId ?? right.assetId)
 	);
 }
 

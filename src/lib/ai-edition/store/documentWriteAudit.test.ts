@@ -194,6 +194,8 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/brandCards/useBrandCards.ts", "addCard", "save", "gesture"),
 	w("src/components/ai-edition/brandCards/useBrandCards.ts", "removeCard", "save", "gesture"),
 	w("src/components/ai-edition/brandCards/useBrandCards.ts", "updateCard", "save", "gesture"),
+	// Naming, dividing and joining scenes.
+	w("src/components/ai-edition/scenes/useScenes.ts", "run", "save", "gesture"),
 	// Drag previews and rollbacks never record; only release commits the gesture.
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "cancel", "set", "automatic"),
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "finish", "save", "gesture"),

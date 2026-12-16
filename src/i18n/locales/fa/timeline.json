@@ -230,5 +230,15 @@
 		"callToActionPlaceholder": "Book a demo at example.com",
 		"kitSaved": "Brand kit saved",
 		"kitNotSaved": "Could not save the brand kit"
+	},
+	"scenes": {
+		"menu": "Scenes",
+		"numbered": "Scene {{number}}",
+		"nameOf": "Name of {{scene}}",
+		"rename": "Rename scene",
+		"joinToPrevious": "Join to the scene before it",
+		"startHere": "Start a new scene here",
+		"startHereHint": "Divides the scene at the playhead. Nothing is cut out.",
+		"cannotStartHere": "Move the playhead to the middle of a scene first."
 	}
 }

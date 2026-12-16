@@ -233,7 +233,22 @@
 		"noReadableFrames": "未匯出任何影片影格。請確認片段包含可讀取的影片後再匯出。",
 		"cameraEnded": "無法匯出第 {{clip}} 個片段：攝影機影片在該片段開始前已結束。請重新錄製攝影機影片，或移除攝影機軌道後再匯出。",
 		"cameraUnreadable": "無法匯出第 {{clip}} 個片段：攝影機影片在片段起點沒有可讀取的畫面。請重新錄製攝影機影片，或移除攝影機軌道後再匯出。",
-		"screenUnreadable": "無法匯出第 {{clip}} 個片段：無法讀取片段起點的螢幕影片。請檢查螢幕錄影或調整片段後再匯出。"
+		"screenUnreadable": "無法匯出第 {{clip}} 個片段：無法讀取片段起點的螢幕影片。請檢查螢幕錄影或調整片段後再匯出。",
+		"whatToExport": "What to export",
+		"wholeProject": "Whole project",
+		"pickScenes": "Choose scenes",
+		"selectAllScenes": "Select all",
+		"sceneNumbered": "Scene {{number}}",
+		"sceneNameOf": "Name of {{scene}}",
+		"includeScene": "Export {{scene}}",
+		"separateFiles": "A file for each scene",
+		"oneFile": "One combined video",
+		"noSceneSelected": "Select at least one scene.",
+		"exportCount": "Export {{count}} files",
+		"exportingOf": "{{current}} of {{total}}: {{name}}",
+		"savedCount": "{{count}} files saved to",
+		"sceneFailed": "{{scene}}: {{message}}",
+		"stoppedAfter": "Stopped. Files already finished: {{count}}."
 	},
 	"inspector": {
 		"resetFocusPoint": "重設焦點",

@@ -348,6 +348,13 @@ interface Window {
 			canceled?: boolean;
 			error?: string;
 		}>;
+		/** Pick a folder for several exports. `paths` matches `fileNames`, renamed where a file exists. */
+		pickExportFolder: (fileNames: string[]) => Promise<{
+			success: boolean;
+			paths?: string[];
+			canceled?: boolean;
+			message?: string;
+		}>;
 		writeExportToPath: (
 			videoData: ArrayBuffer,
 			filePath: string,

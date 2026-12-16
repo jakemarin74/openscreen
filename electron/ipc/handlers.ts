@@ -236,6 +236,7 @@ import { createNativeMacMidCaptureErrorWatch } from "./nativeMacMidCaptureErrorW
 import { registerRecordingPrefsHandlers } from "./recordingPrefs";
 import { RecordingStreamRegistry, registerRecordingStreamHandlers } from "./recordingStream";
 import { type SelectSourceContext, selectSourceWithOwnership } from "./selectSourceOwnership";
+import { uniqueExportNames } from "./uniqueExportNames";
 
 const PROJECT_FILE_EXTENSION = "openscreen";
 export const SHORTCUTS_FILE = path.join(app.getPath("userData"), "shortcuts.json");
@@ -4739,6 +4740,34 @@ export function registerIpcHandlers(
 			}
 		},
 	);
+
+	// Several scenes, one file each: the user picks a folder, and every name is settled here
+	// because only main can see what is already in it. Nothing is ever overwritten.
+	ipcMain.handle("pick-export-folder", async (event, fileNames: unknown) => {
+		try {
+			if (
+				!Array.isArray(fileNames) ||
+				fileNames.length === 0 ||
+				!fileNames.every((name) => typeof name === "string" && path.basename(name) === name)
+			) {
+				return { success: false, message: "Invalid file names" };
+			}
+			const result = await showOpenDialogOver(BrowserWindow.fromWebContents(event.sender), {
+				title: mainT("dialogs", "fileDialogs.saveVideo"),
+				defaultPath: app.getPath("downloads"),
+				properties: ["openDirectory", "createDirectory"],
+			});
+			if (result.canceled || result.filePaths.length === 0) {
+				return { success: false, canceled: true };
+			}
+			const folder = path.normalize(result.filePaths[0]);
+			const names = uniqueExportNames(fileNames as string[], await fs.readdir(folder));
+			return { success: true, paths: names.map((name) => path.join(folder, name)) };
+		} catch (error) {
+			console.error("Failed to pick the export folder:", error);
+			return { success: false, message: String(error) };
+		}
+	});
 
 	ipcMain.handle("write-export-to-path", async (_, videoData: ArrayBuffer, filePath: string) => {
 		try {

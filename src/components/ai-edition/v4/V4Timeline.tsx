@@ -56,6 +56,7 @@ import { createId } from "@/lib/ai-edition/document/ids";
 import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
 import { resolveAspectRatioValue } from "@/lib/ai-edition/document/outputFormat";
 import { draggedClipEdge } from "@/lib/ai-edition/document/rippleCut";
+import type { Scene } from "@/lib/ai-edition/document/scenes";
 import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
 import type { AxcutAudioTrack, AxcutClip } from "@/lib/ai-edition/schema";
 import {
@@ -109,6 +110,9 @@ import { formatStepLabel } from "@/lib/recordingSteps";
 import { formatBinding } from "@/lib/shortcuts";
 import { nativeBridgeClient } from "@/native/client";
 import { BrandCardsMenu } from "../brandCards/BrandCardsMenu";
+import { SceneNameInput } from "../scenes/SceneNameInput";
+import { ScenesMenu } from "../scenes/ScenesMenu";
+import { useScenes } from "../scenes/useScenes";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
 import styles from "./EditorShellV4.module.css";
@@ -235,6 +239,8 @@ function cardFitsDuration(cardPx: number, text: string): boolean {
 }
 
 const CLIP_GUTTER_PX = 6;
+/** Room a scene name needs beside the duration before it is worth showing. */
+const SCENE_NAME_MIN_PX = 70;
 
 /** Enter and Space belong to the focused button. The shell's play/pause shortcut is Space on
  *  WINDOW and `preventDefault()`s it, which cancels the button's own activation, so the
@@ -1879,6 +1885,21 @@ export function V4Timeline({
 	// in preview and export and stay editable; the same row takes them all off again.
 	const hasStepLabels = tl.annotationRegions.some(isStepLabel);
 	// Title and end cards are stills from the brand kit: there is nothing to re-record.
+	// The scene's name shows on its first clip, and again wherever its clips pick up after
+	// another scene's.
+	const { scenes, rename: renameScene } = useScenes();
+	const [renamingClipId, setRenamingClipId] = useState<string | null>(null);
+	const sceneByHeadClip = useMemo(() => {
+		const byClip = new Map(scenes.flatMap((scene) => scene.clipIds.map((id) => [id, scene])));
+		const heads = new Map<string, Scene>();
+		let previous: Scene | undefined;
+		for (const clip of clips) {
+			const scene = byClip.get(clip.id);
+			if (scene && scene !== previous) heads.set(clip.id, scene);
+			previous = scene;
+		}
+		return heads;
+	}, [scenes, clips]);
 	const brandCardClipIds = useMemo(
 		() =>
 			new Set(
@@ -2583,6 +2604,7 @@ export function V4Timeline({
 									) : null}
 								</Fragment>
 							))}
+							<ScenesMenu />
 							{onOpenBrandCard && onOpenBrandKit ? (
 								<BrandCardsMenu onOpenCard={onOpenBrandCard} onOpenBrandKit={onOpenBrandKit} />
 							) : null}
@@ -2961,6 +2983,9 @@ export function V4Timeline({
 								// The gutter separates two cards; the last one has nothing after it and
 								// reaches the end of the timeline.
 								const gutterPx = i === clips.length - 1 ? 0 : CLIP_GUTTER_PX;
+								const scene = sceneByHeadClip.get(c.id);
+								const sceneLabel =
+									scene && (scene.name ?? t("scenes.numbered", { number: scene.number }));
 								return (
 									<div
 										key={c.id}
@@ -3007,7 +3032,7 @@ export function V4Timeline({
 										}}
 										// The file name is here rather than on the card: which file a clip
 										// comes from matters less than what can be done with it.
-										title={`${asset?.label ?? c.assetId}\n${t("toolbar.dragToReorderHint")}`}
+										title={`${sceneLabel ? `${sceneLabel}\n` : ""}${asset?.label ?? c.assetId}\n${t("toolbar.dragToReorderHint")}`}
 									>
 										<ClipWaveform
 											videoUrl={clipVideoUrl}
@@ -3046,6 +3071,46 @@ export function V4Timeline({
 													onKeyDown={keepActivationKey}
 												>
 													<RotateCcw size={15} />
+												</button>
+											) : null}
+											{!scene || !sceneLabel ? null : renamingClipId === c.id ? (
+												// Typing and selecting text in the field is not a clip gesture.
+												<span
+													data-no-clip-drag
+													style={{ display: "contents" }}
+													onPointerDown={(e) => e.stopPropagation()}
+													onClick={(e) => e.stopPropagation()}
+													onDoubleClick={(e) => e.stopPropagation()}
+												>
+													<SceneNameInput
+														autoFocus
+														className={`${styles.sceneNameInput} ${styles.tlClipSceneInput}`}
+														name={scene.name}
+														placeholder={t("scenes.numbered", { number: scene.number })}
+														ariaLabel={t("scenes.nameOf", { scene: sceneLabel })}
+														onCommit={(name) => void renameScene(scene.id, name)}
+														onDone={() => setRenamingClipId(null)}
+													/>
+												</span>
+											) : cardFitsDuration(
+													boxLen * pxPerSec - gutterPx - SCENE_NAME_MIN_PX,
+													durText,
+												) ? (
+												<button
+													type="button"
+													className={styles.tlClipScene}
+													data-no-clip-drag
+													data-testid="clip-scene-name"
+													title={t("scenes.rename")}
+													aria-label={`${t("scenes.rename")}: ${sceneLabel}`}
+													onClick={(e) => {
+														e.stopPropagation();
+														setRenamingClipId(c.id);
+													}}
+													onDoubleClick={(e) => e.stopPropagation()}
+													onKeyDown={keepActivationKey}
+												>
+													{sceneLabel}
 												</button>
 											) : null}
 											{cardFitsDuration(boxLen * pxPerSec - gutterPx, durText) ? (

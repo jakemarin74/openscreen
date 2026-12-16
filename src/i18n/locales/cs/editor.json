@@ -233,7 +233,22 @@
 		"noReadableFrames": "Nebyly exportovány žádné snímky videa. Před dalším exportem ověřte, že klipy obsahují čitelné video.",
 		"cameraEnded": "Klip {{clip}} nelze exportovat: video z kamery končí před začátkem klipu. Nahrajte kameru znovu nebo před exportem odstraňte její stopu.",
 		"cameraUnreadable": "Klip {{clip}} nelze exportovat: video z kamery nemá na začátku klipu čitelný snímek. Nahrajte kameru znovu nebo před exportem odstraňte její stopu.",
-		"screenUnreadable": "Klip {{clip}} nelze exportovat: video obrazovky nelze na začátku klipu přečíst. Před dalším exportem zkontrolujte nahrávku nebo upravte klip."
+		"screenUnreadable": "Klip {{clip}} nelze exportovat: video obrazovky nelze na začátku klipu přečíst. Před dalším exportem zkontrolujte nahrávku nebo upravte klip.",
+		"whatToExport": "What to export",
+		"wholeProject": "Whole project",
+		"pickScenes": "Choose scenes",
+		"selectAllScenes": "Select all",
+		"sceneNumbered": "Scene {{number}}",
+		"sceneNameOf": "Name of {{scene}}",
+		"includeScene": "Export {{scene}}",
+		"separateFiles": "A file for each scene",
+		"oneFile": "One combined video",
+		"noSceneSelected": "Select at least one scene.",
+		"exportCount": "Export {{count}} files",
+		"exportingOf": "{{current}} of {{total}}: {{name}}",
+		"savedCount": "{{count}} files saved to",
+		"sceneFailed": "{{scene}}: {{message}}",
+		"stoppedAfter": "Stopped. Files already finished: {{count}}."
 	},
 	"inspector": {
 		"resetFocusPoint": "Obnovit bod zaostření",

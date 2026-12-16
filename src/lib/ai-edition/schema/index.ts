@@ -246,6 +246,9 @@ export const clipSchema = z
 		// clips stay lean (same rule as cropRegion).
 		rotation: z.literal(180).optional(),
 		camera: clipCameraSchema.optional(),
+		// The scene this clip belongs to, where that is not simply its recording's
+		// (`document/scenes.ts`). Additive and optional, like `camera` above.
+		sceneId: z.string().min(1).optional(),
 	})
 	.refine((data) => data.timelineEndSec >= data.timelineStartSec, {
 		message: "timelineEndSec must be greater than or equal to timelineStartSec",
@@ -323,6 +326,8 @@ export const timelineSchema = z.preprocess(
 		muteRanges: z.array(rangeSchema).default([]),
 		speedRanges: z.array(rangeSchema).default([]),
 		captionRanges: z.array(rangeSchema).default([]),
+		// Scene names by scene id (`document/scenes.ts`). Absent until a scene is named.
+		sceneNames: z.record(z.string(), z.string()).optional(),
 	}),
 );
 

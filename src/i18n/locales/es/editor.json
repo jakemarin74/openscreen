@@ -233,7 +233,22 @@
 		"noReadableFrames": "No se ha exportado ningún fotograma. Comprueba que los clips contengan vídeo legible antes de volver a exportar.",
 		"cameraEnded": "No se puede exportar el clip {{clip}}: el vídeo de la cámara termina antes del inicio del clip. Vuelve a grabar la cámara o elimina su pista antes de exportar.",
 		"cameraUnreadable": "No se puede exportar el clip {{clip}}: el vídeo de la cámara no tiene ningún fotograma legible al inicio del clip. Vuelve a grabar la cámara o elimina su pista antes de exportar.",
-		"screenUnreadable": "No se puede exportar el clip {{clip}}: no se puede leer el vídeo de pantalla al inicio del clip. Revisa la grabación o ajusta el clip antes de volver a exportar."
+		"screenUnreadable": "No se puede exportar el clip {{clip}}: no se puede leer el vídeo de pantalla al inicio del clip. Revisa la grabación o ajusta el clip antes de volver a exportar.",
+		"whatToExport": "What to export",
+		"wholeProject": "Whole project",
+		"pickScenes": "Choose scenes",
+		"selectAllScenes": "Select all",
+		"sceneNumbered": "Scene {{number}}",
+		"sceneNameOf": "Name of {{scene}}",
+		"includeScene": "Export {{scene}}",
+		"separateFiles": "A file for each scene",
+		"oneFile": "One combined video",
+		"noSceneSelected": "Select at least one scene.",
+		"exportCount": "Export {{count}} files",
+		"exportingOf": "{{current}} of {{total}}: {{name}}",
+		"savedCount": "{{count}} files saved to",
+		"sceneFailed": "{{scene}}: {{message}}",
+		"stoppedAfter": "Stopped. Files already finished: {{count}}."
 	},
 	"inspector": {
 		"resetFocusPoint": "Restablecer punto de enfoque",

@@ -233,7 +233,22 @@
 		"noReadableFrames": "Es wurden keine Videobilder exportiert. Prüfe vor dem erneuten Export, ob die Clips lesbare Videos enthalten.",
 		"cameraEnded": "Clip {{clip}} kann nicht exportiert werden: Das Kameravideo endet vor dem Beginn dieses Clips. Nimm das Kameravideo erneut auf oder entferne seine Spur vor dem Export.",
 		"cameraUnreadable": "Clip {{clip}} kann nicht exportiert werden: Das Kameravideo enthält am Clipanfang kein lesbares Bild. Nimm das Kameravideo erneut auf oder entferne seine Spur vor dem Export.",
-		"screenUnreadable": "Clip {{clip}} kann nicht exportiert werden: Das Bildschirmvideo ist am Clipanfang nicht lesbar. Prüfe die Aufnahme oder passe den Clip vor dem erneuten Export an."
+		"screenUnreadable": "Clip {{clip}} kann nicht exportiert werden: Das Bildschirmvideo ist am Clipanfang nicht lesbar. Prüfe die Aufnahme oder passe den Clip vor dem erneuten Export an.",
+		"whatToExport": "What to export",
+		"wholeProject": "Whole project",
+		"pickScenes": "Choose scenes",
+		"selectAllScenes": "Select all",
+		"sceneNumbered": "Scene {{number}}",
+		"sceneNameOf": "Name of {{scene}}",
+		"includeScene": "Export {{scene}}",
+		"separateFiles": "A file for each scene",
+		"oneFile": "One combined video",
+		"noSceneSelected": "Select at least one scene.",
+		"exportCount": "Export {{count}} files",
+		"exportingOf": "{{current}} of {{total}}: {{name}}",
+		"savedCount": "{{count}} files saved to",
+		"sceneFailed": "{{scene}}: {{message}}",
+		"stoppedAfter": "Stopped. Files already finished: {{count}}."
 	},
 	"inspector": {
 		"resetFocusPoint": "Fokuspunkt zurücksetzen",
