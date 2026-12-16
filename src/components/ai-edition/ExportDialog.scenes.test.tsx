@@ -162,3 +162,20 @@ it("says which scene failed and how many were finished", async () => {
 	fireEvent.click(screen.getByRole("button", { name: "Export 2 files" }));
 	expect(await screen.findByText(/Scene 2: disk full.*already finished: 1/)).toBeInTheDocument();
 });
+
+it("opens with the choices the chat made", async () => {
+	cleanup();
+	render(
+		<I18nProvider>
+			<ExportDialog
+				open
+				onClose={() => undefined}
+				document={DOC}
+				preset={{ format: "mp4", sceneIds: ["a", "c"], combine: false }}
+			/>
+		</I18nProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Export 2 files" }));
+	await screen.findByTestId("export-show-in-folder");
+	expect(exported().map(([path]) => path)).toEqual(["/out/Intro.mp4", "/out/Wrap up.mp4"]);
+});

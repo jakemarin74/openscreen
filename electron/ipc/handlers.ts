@@ -5950,7 +5950,7 @@ export function registerIpcHandlers(
 		}),
 		getStylePresets: () => stylePresets,
 		getAiEditionLlmConfig,
-		runAiEditionChat: (projectId, sessionId, message, document, sink, signal) =>
+		runAiEditionChat: (projectId, sessionId, message, document, sink, signal, view) =>
 			runChat(projectId, sessionId, message, getAiEditionLlmConfig(), document, sink, {
 				signal,
 				cursor: agentCursorTelemetryReader,
@@ -5959,6 +5959,12 @@ export function registerIpcHandlers(
 					loudnessService.checkShaderEffect(code, params, image),
 				storeEffectImage: keepEffectImage,
 				stylePresets: () => stylePresets.list(),
+				view,
+				studio: {
+					renderFrames: (...args) => loudnessService.renderFrames(...args),
+					images: frameImages,
+					media: mcpToolDeps,
+				},
 			}),
 		undoAiEditionToolBatch: (_projectId, _sessionId) => ({
 			success: false,

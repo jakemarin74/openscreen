@@ -205,13 +205,22 @@ const QUALITY_OPTIONS: Array<{
 	{ value: "source", labelKey: "exportQuality.high" },
 ];
 
+/** Choices already made when the dialog opens (the chat's openExport). */
+export interface ExportPreset {
+	format: ExportFormat;
+	/** Empty: the whole project. */
+	sceneIds: string[];
+	combine: boolean;
+}
+
 interface ExportDialogProps {
+	preset?: ExportPreset;
 	open: boolean;
 	onClose: () => void;
 	document: AxcutDocument | null;
 }
 
-export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
+export function ExportDialog({ open, onClose, document, preset }: ExportDialogProps) {
 	const t = useScopedT("editor");
 	const ts = useScopedT("settings");
 	// No usable GPU: the export still applies every effect (output is identical), it
@@ -338,6 +347,14 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			setStarPrompt(null);
 		}
 	}, [open]);
+
+	useEffect(() => {
+		if (!open || !preset) return;
+		setFormat(preset.format);
+		setScope(preset.sceneIds.length > 0 ? "scenes" : "project");
+		setPickedScenes(new Set(preset.sceneIds));
+		setCombine(preset.combine);
+	}, [open, preset]);
 
 	const handleClose = () => {
 		if (phase === "rendering" || phase === "writing" || phase === "configuring") return;

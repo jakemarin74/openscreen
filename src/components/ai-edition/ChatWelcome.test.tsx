@@ -38,7 +38,9 @@ describe("ChatWelcome", () => {
 		expect(screen.getByText(/cut silences/i)).toBeInTheDocument();
 		expect(screen.getByText(/add captions/i)).toBeInTheDocument();
 		expect(screen.getByText(/rewrite a section/i)).toBeInTheDocument();
-		expect(screen.getByText(/transcript will be sent/i)).toBeInTheDocument();
+		expect(
+			screen.getByText(/transcript, and pictures of the video .* are sent/i),
+		).toBeInTheDocument();
 	});
 
 	it("invokes the onOpenProviderSettings callback when the CTA is clicked", () => {
@@ -56,7 +58,9 @@ describe("ChatWelcome", () => {
 		expect(screen.getByRole("heading", { name: /apportez votre ia/i })).toBeInTheDocument();
 		expect(screen.getByText(/configurer un fournisseur/i)).toBeInTheDocument();
 		// Disclaimer must NOT be the English fallback
-		expect(screen.queryByText(/transcript will be sent/i)).not.toBeInTheDocument();
+		expect(
+			screen.queryByText(/transcript, and pictures of the video .* are sent/i),
+		).not.toBeInTheDocument();
 		expect(screen.getByText(/transcription de votre vidéo/i)).toBeInTheDocument();
 	});
 });

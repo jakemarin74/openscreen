@@ -20,6 +20,7 @@
 
 import type { AxcutAsset, AxcutClip, AxcutDocument, AxcutTrimRange } from "../schema";
 import { isGeneratedAssetId, isStillAsset } from "../timeline/clip-parts";
+import { removedRawSpans } from "../timeline/programme-time";
 import { dropUnusedGeneratedMedia } from "./audioTracks";
 import { brandCardClipIds } from "./brandCardIds";
 import { createId } from "./ids";
@@ -223,6 +224,37 @@ export function rippleDeleteRawSpans(
 		},
 	};
 	return dropUnusedGeneratedMedia(withClipsChanged(trimmed, survivors));
+}
+
+/**
+ * Turn overlay cuts (`timeline.trimRanges`) into ripple cuts: the stretch each one skips is taken
+ * out and the timeline closes up. `trimIds` says which; all of them when absent. A cut that cannot
+ * ripple (on a title card or an inserted word) stays as it is. Pure.
+ */
+export function closeTrims(document: AxcutDocument, trimIds?: ReadonlySet<string>): AxcutDocument {
+	const cards = brandCardClipIds(document);
+	const fixed = new Set(
+		document.timeline.clips
+			.filter((clip) => cards.has(clip.id) || isGeneratedAssetId(clip.assetId))
+			.map((clip) => clip.id),
+	);
+	const closing = document.timeline.trimRanges.filter(
+		(trim) => (!trimIds || trimIds.has(trim.id)) && !(trim.clipId && fixed.has(trim.clipId)),
+	);
+	if (closing.length === 0) return document;
+	const spans = removedRawSpans(document.timeline.clips, closing).filter(
+		(span) => span.trimIds.length > 0,
+	);
+	const gone = new Set(closing.map((trim) => trim.id));
+	const open: AxcutDocument = {
+		...document,
+		timeline: {
+			...document.timeline,
+			trimRanges: document.timeline.trimRanges.filter((trim) => !gone.has(trim.id)),
+		},
+	};
+	const closed = rippleDeleteRawSpans(open, spans);
+	return closed === open ? document : closed;
 }
 
 /** The shortest a clip can be trimmed to by dragging its edge. */

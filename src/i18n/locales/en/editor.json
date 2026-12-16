@@ -321,7 +321,7 @@
 			"feature2": "Add captions, zoom on the camera, generate a title",
 			"feature3": "Rewrite a section, rephrase, or rearrange clips on request",
 			"cta": "Set up a provider",
-			"disclaimer": "Your video's transcript will be sent to the provider you choose. Nothing is shared until you connect one."
+			"disclaimer": "Your video's transcript, and pictures of the video when the AI looks at it, are sent to the provider you choose. Nothing is shared until you connect one."
 		},
 		"authorUser": "You",
 		"authorAssistant": "OpenScreen",
@@ -332,7 +332,7 @@
 		"copyFailed": "Couldn't copy",
 		"appliedPrefix": "applied:",
 		"thinking": "Thinking…",
-		"composerPlaceholder": "Describe the edit you want.",
+		"composerPlaceholder": "Describe any edit. Say \"here\" for the playhead.",
 		"composerDisabledNoProvider": "Set up a provider to start chatting.",
 		"modelLabel": "Model",
 		"reasoningEffortLabel": "Reasoning effort",

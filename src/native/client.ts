@@ -1,3 +1,4 @@
+import type { ChatView } from "../lib/ai-edition/chatActions";
 import {
 	type AiEditionAssetResult,
 	type AiEditionCaptionTranslateResult,
@@ -318,11 +319,12 @@ export const nativeBridgeClient = {
 			message: string,
 			document?: unknown,
 			runId = crypto.randomUUID(),
+			view?: ChatView,
 		): Promise<AiEditionChatResult> =>
 			requireNativeBridgeData<AiEditionChatResult>({
 				domain: "aiEdition",
 				action: "chat.run",
-				payload: { projectId, sessionId, message, document, runId },
+				payload: { projectId, sessionId, message, document, runId, view },
 			}),
 		chatCancel: (projectId: string, sessionId: string, runId: string) =>
 			requireNativeBridgeData<{ accepted: boolean }>({

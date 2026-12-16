@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { ChatView } from "../../../src/lib/ai-edition/chatActions";
 import { documentSchema } from "../../../src/lib/ai-edition/schema";
 import type {
 	AiEditionAssetResult,
@@ -77,6 +78,7 @@ export interface AiEditionServiceOptions {
 		document?: unknown,
 		sink?: ChatEventSink,
 		signal?: AbortSignal,
+		view?: ChatView,
 	) => Promise<AiEditionChatResult>;
 	rewindToMessage: (
 		projectId: string,
@@ -501,8 +503,9 @@ export class AiEditionService {
 		document?: unknown,
 		sink?: ChatEventSink,
 		signal?: AbortSignal,
+		view?: ChatView,
 	): Promise<AiEditionChatResult> {
-		return this.options.runChat(projectId, sessionId, message, document, sink, signal);
+		return this.options.runChat(projectId, sessionId, message, document, sink, signal, view);
 	}
 
 	chatUndoLastBatch(_projectId: string, _sessionId: string): AiEditionChatResult {

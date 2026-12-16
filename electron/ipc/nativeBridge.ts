@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, shell } from "electron";
+import type { ChatView } from "../../src/lib/ai-edition/chatActions";
 import type { AiEditionChatEvent } from "../../src/native/contracts";
 import {
 	NATIVE_BRIDGE_CHANNEL,
@@ -26,6 +27,14 @@ import { SystemService } from "../native-bridge/services/systemService";
 import { createNativeBridgeState } from "../native-bridge/store";
 import { ChatRuns } from "./chatRuns";
 import { ExportJobs, isExportId } from "./exportJobs";
+
+/** The view as received over IPC: only a real time passes. */
+function chatView(value: unknown): ChatView | undefined {
+	const sec = (value as ChatView | null | undefined)?.playheadSec;
+	return typeof sec === "number" && Number.isFinite(sec) && sec >= 0
+		? { playheadSec: sec }
+		: undefined;
+}
 
 export interface NativeBridgeContext {
 	getPlatform: () => NodeJS.Platform;
@@ -75,6 +84,7 @@ export interface NativeBridgeContext {
 		document?: unknown,
 		sink?: ChatEventSink,
 		signal?: AbortSignal,
+		view?: ChatView,
 	) => Promise<import("../../src/native/contracts").AiEditionChatResult>;
 	undoAiEditionToolBatch: (
 		projectId: string,
@@ -773,6 +783,7 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 										request.payload.document,
 										buildChatEventSink(event.sender, projectId, sessionId, runId, turn.signal),
 										turn.signal,
+										chatView(request.payload.view),
 									),
 								);
 							} finally {

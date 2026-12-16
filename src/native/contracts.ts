@@ -1,3 +1,4 @@
+import type { ChatEditorAction, ChatView } from "../lib/ai-edition/chatActions";
 import type { ChatExecutionStep } from "../lib/ai-edition/chatExecution";
 import type { StylePreset, StylePresetAppearance } from "../lib/ai-edition/stylePresets";
 
@@ -474,6 +475,8 @@ export interface AiEditionChatResult {
 	assistantMessage?: AiEditionChatMessage;
 	/** Updated document when the agent ran write tools during this turn. */
 	document?: unknown;
+	/** What the agent asks the editor to do once the document is applied. */
+	actions?: ChatEditorAction[];
 	toolCalls?: AiEditionToolCallSummary[];
 	error?: string;
 	/** Document checkpoint id recorded for the user message that triggered this turn (axcut parity). */
@@ -831,6 +834,7 @@ export type NativeBridgeRequest =
 				/** Current AxcutDocument snapshot — enables the agent tool loop.
 				 * When omitted the chat runs text-only (no tools). */
 				document?: unknown;
+				view?: ChatView;
 			};
 			requestId?: string;
 	  }

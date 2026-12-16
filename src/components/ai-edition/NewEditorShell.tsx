@@ -4,6 +4,7 @@ import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import { useEditorDialogActions } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
+import type { ChatEditorAction } from "@/lib/ai-edition/chatActions";
 import {
 	AUDIO_ROW_EXPANSION_PX,
 	computeAudioRowCount,
@@ -60,7 +61,8 @@ import { resolveVisibleClips } from "@/native/sceneDescription";
 import { useNativePlaybackSync } from "@/native/useNativePlaybackSync";
 import { BrandCardDialog } from "./brandCards/BrandCardDialog";
 import { BrandKitDialog } from "./brandCards/BrandKitDialog";
-import { ExportDialog } from "./ExportDialog";
+import { useBrandCards } from "./brandCards/useBrandCards";
+import { ExportDialog, type ExportPreset } from "./ExportDialog";
 import { importProjectFile } from "./importProjectFile";
 import { insertionsEnabled } from "./insertionsEnabled";
 import { ChatStripPanel } from "./LeftPanel";
@@ -1018,6 +1020,32 @@ export function NewEditorShell() {
 		};
 	}, [handleSave, runUndo, runRedo, requestProjectDialog]);
 
+	const { addCard } = useBrandCards();
+	const [exportPreset, setExportPreset] = useState<ExportPreset>();
+	/** What the chat's agent left for the editor to do, in order, after its edits. */
+	const handleChatActions = useCallback(
+		async (actions: ChatEditorAction[]) => {
+			for (const action of actions) {
+				if (action.type === "openExport") {
+					setExportPreset(action);
+					setExportOpen(true);
+					continue;
+				}
+				try {
+					await addCard(
+						action.kind,
+						{ primary: action.primary, secondary: action.secondary },
+						action.durationSec,
+						tt(action.kind === "title" ? "brandCards.titleCard" : "brandCards.endCard"),
+					);
+				} catch (error) {
+					toast.error(error instanceof Error ? error.message : String(error));
+				}
+			}
+		},
+		[addCard, tt],
+	);
+
 	const handleRenameProject = useCallback(
 		async (title: string) => {
 			const doc = useProjectStore.getState().document;
@@ -1851,7 +1879,7 @@ export function NewEditorShell() {
 				{mode === "edit" && chatOpen ? (
 					<>
 						<aside className={v4.agent} aria-label={te("shell.aiEditor")}>
-							<ChatStripPanel />
+							<ChatStripPanel onActions={(actions) => void handleChatActions(actions)} />
 						</aside>
 						<div
 							className={v4.chatResizeHandle}
@@ -2079,7 +2107,15 @@ export function NewEditorShell() {
 				action={unsavedPrompt?.action ?? "new"}
 				onChoose={handleConfirmUnsaved}
 			/>
-			<ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} document={document} />
+			<ExportDialog
+				open={exportOpen}
+				onClose={() => {
+					setExportOpen(false);
+					setExportPreset(undefined);
+				}}
+				document={document}
+				preset={exportPreset}
+			/>
 			<AddAudioLayerDialog
 				open={voiceoverFlow !== null}
 				maxDurationSec={voiceoverFlow?.maxDurationSec ?? 0}

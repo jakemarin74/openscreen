@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { useEditorDialogActions, useEditorDialogSection } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
+import type { ChatEditorAction } from "@/lib/ai-edition/chatActions";
 import { type ChatExecutionStep, updateExecutionStep } from "@/lib/ai-edition/chatExecution";
 import {
 	applyAgentDocumentIfCurrent,
@@ -437,7 +438,12 @@ function ThinkingBlock({
 	);
 }
 
-export function ChatStripPanel() {
+export function ChatStripPanel({
+	onActions,
+}: {
+	/** What the agent asks of the editor, once its edits are applied. */
+	onActions?: (actions: ChatEditorAction[]) => void;
+} = {}) {
 	const t = useScopedT("editor");
 	const tc = useScopedT("common");
 	// The Auto-enhance confirmation is timeline-owned copy, fired from here —
@@ -782,9 +788,12 @@ export function ChatStripPanel() {
 			// Stop returns the completed tools' aggregate too: commit it once so the
 			// entire turn has one save and one undo step, regardless of tool count.
 			const { result, applyDocument } = await runAgentTurn((documentSnapshot) =>
-				nativeBridgeClient.aiEdition.chatRun(projectId, sessionId, text, documentSnapshot, run.id),
+				nativeBridgeClient.aiEdition.chatRun(projectId, sessionId, text, documentSnapshot, run.id, {
+					playheadSec: useProjectStore.getState().currentTimeSec,
+				}),
 			);
 			if (!isCurrent()) return;
+			let applied: string = "applied";
 			if (result.document) {
 				const applyEdits = async (options?: { ignoreConflict?: boolean }) => {
 					try {
@@ -798,7 +807,7 @@ export function ChatStripPanel() {
 						return "malformed" as const;
 					}
 				};
-				const applied = await applyEdits();
+				applied = await applyEdits();
 				if (!isCurrent()) return;
 				if (applied === "conflict")
 					toast.warning(t("chat.agentEditConflict"), {
@@ -817,6 +826,7 @@ export function ChatStripPanel() {
 						},
 					});
 			}
+			if (result.actions?.length && applied === "applied") onActions?.(result.actions);
 			setMessages((prev) => adoptStoredUserMessage(prev, optimisticUserId, result));
 			// A rewind confirmation opened during the turn names the message too. Stored without a
 			// checkpoint, the message has nothing to rewind to and the confirmation closes.

@@ -32,10 +32,6 @@ import {
 	subtitleCuesForExport,
 } from "../../src/lib/ai-edition/captions/subtitleFile";
 import { getCaptionTranslations } from "../../src/lib/ai-edition/captions/translations";
-import {
-	projectRawTimelineSecToPlayback,
-	readSpeedRegions,
-} from "../../src/lib/ai-edition/document/timeline";
 import { type AxcutDocument, documentSchema } from "../../src/lib/ai-edition/schema";
 import {
 	appendAutoZoomSuggestions,
@@ -55,12 +51,7 @@ import {
 	MP4_FRAME_RATES,
 	VALID_GIF_FRAME_RATES,
 } from "../../src/lib/exporter/types";
-import type {
-	CompositorClipInput,
-	CursorRecordingData,
-	CursorRecordingSample,
-} from "../../src/native/contracts";
-import { buildNativeClipList, buildSceneDescription } from "../../src/native/sceneDescription";
+import type { CursorRecordingData, CursorRecordingSample } from "../../src/native/contracts";
 import { runDocumentTool } from "../ai-edition/deep-agent/service";
 import type { DocumentService } from "../ai-edition/document-service";
 import { writeFileReplacing } from "../atomic-rename";
@@ -83,7 +74,18 @@ import {
 	type RunnerEdit,
 	textResult as text,
 } from "./openscreen-mcp-server";
+import {
+	EXPORT_FPS,
+	type FrameSpan,
+	frameTimes,
+	programmeSecOf,
+	type RenderFrames,
+	renderProjectShots,
+	type Shot,
+} from "./project-frames";
 import { mediaPathProblem } from "./project-tools";
+
+export { frameTimes } from "./project-frames";
 
 /** What startRecording asks a recorder for. */
 export type RecordRequest = Pick<
@@ -153,13 +155,7 @@ export interface MediaToolDeps {
 	/** Frames of a timeline composed as its export would compose them, without exporting: the
 	 *  addon's `renderFrames` (`frames` are indices on the `fps` grid, JPEG at most `maxWidth`
 	 *  wide). `null`, or absent, when the addon cannot: getFrames then needs an export. */
-	renderFrames?(
-		clips: CompositorClipInput[],
-		sceneJson: string,
-		fps: number,
-		frames: number[],
-		maxWidth: number,
-	): Promise<Array<{ index: number; width: number; height: number; jpeg: Buffer }> | null>;
+	renderFrames?: RenderFrames;
 	/** Crops frames and lays them out as a contact sheet (frame-images.ts). Absent, a region
 	 *  and a sheet are refused. */
 	images?: FrameImages;
@@ -183,58 +179,12 @@ export const MAX_PAIRS = 6;
 const FRAME_WIDTH = 1280;
 /** Wider than any render or video: a frame asked for at this width comes at its own size. */
 const FULL_WIDTH = 16_384;
-/** exportVideo's frame rate when none is asked: the grid getFrames renders on without an export. */
-const EXPORT_FPS = 60;
-// A seek to the exact end shows no frame in Chromium; stop one frame short of it.
-const END_MARGIN_SEC = 1 / 60;
-
-/** The stretch of a video a client asks to see frames of; an open end is the video's own. */
-interface FrameSpan {
-	startSec?: number;
-	endSec?: number;
-}
-
-/**
- * The times to grab: `atSec` clamped inside the video, else `count` of them. Over a `span`
- * they run from one of its ends to the other, both shown: a transition is read from its first
- * frame to its last. Over the whole video they sit centred in equal slices, clear of a black
- * first frame.
- */
-export function frameTimes(
-	durationSec: number,
-	atSec: number[] | null,
-	count: number,
-	span: FrameSpan = {},
-): number[] {
-	const last = Math.max(0, durationSec - END_MARGIN_SEC);
-	if (atSec) return atSec.map((t) => Math.min(t, last));
-	if (span.startSec === undefined && span.endSec === undefined) {
-		return Array.from({ length: count }, (_, i) =>
-			Math.min(((i + 0.5) * durationSec) / count, last),
-		);
-	}
-	const from = Math.min(span.startSec ?? 0, last);
-	const to = Math.max(from, Math.min(span.endSec ?? last, last));
-	if (count === 1) return [(from + to) / 2];
-	return Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
-}
-
 /** The moments a client asks to see, of a project or of a video file. */
 interface FrameQuery extends FrameSpan {
 	projectId?: string;
 	path?: string;
 	atSec?: number[];
 	count?: number;
-}
-
-/** One moment looked at: what is said before its picture, and the picture when there is one. */
-interface Shot {
-	caption: string;
-	/** The moment, in the seconds the client asked in. */
-	sec: number;
-	jpeg: Buffer | null;
-	/** The picture's size in pixels, when the renderer says it. */
-	size?: { width: number; height: number };
 }
 
 interface Shots {
@@ -745,7 +695,7 @@ export function createMediaTools(deps: MediaToolDeps): MediaTools {
 	/** getFrames when no export shows the project as it is (`docs/shader-effects.md`, E.4): its
 	 *  frames composed as its export would compose them, on the export's default frame grid,
 	 *  without encoding a video. `null` when the addon cannot render them: the export decides. */
-	async function renderProjectShots(
+	async function projectShots(
 		document: AxcutDocument,
 		query: FrameQuery,
 		count: number,
@@ -753,50 +703,14 @@ export function createMediaTools(deps: MediaToolDeps): MediaTools {
 		why: string,
 	): Promise<Shots | CallToolResult | null> {
 		if (!deps.renderFrames) return null;
-		// The frame grid below counts every clip, the render only those with media: past a clip
-		// without one, the two would disagree on which frame a moment is.
-		const paths = new Map(document.assets.map((asset) => [asset.id, asset.originalPath]));
-		if (document.timeline.clips.some((clip) => !paths.get(clip.assetId))) {
-			return text("A clip on this timeline has no media file: its frames cannot be placed.", true);
-		}
-		const clips = buildNativeClipList(document);
-		if (clips.length === 0) return text("This project's timeline has no clip to show.", true);
-		const rulerEndSec = Math.max(0, ...document.timeline.clips.map((clip) => clip.timelineEndSec));
-		// Asked times are kept as asked up to the end: the clamp to the last frame is made on the
-		// output's frames below, where a slowed end does not stretch it.
-		const times = query.atSec
-			? query.atSec.map((sec) => Math.min(sec, rulerEndSec))
-			: frameTimes(rulerEndSec, null, count, query);
-		const lastIndex = Math.max(
-			0,
-			Math.ceil(programmeSecOf(document, rulerEndSec) * EXPORT_FPS - 1e-6) - 1,
+		const shots = await renderProjectShots(deps.renderFrames, document, query, count, maxWidth);
+		if (typeof shots === "string") return text(shots, true);
+		return (
+			shots && {
+				intro: `${shots.length} frame(s) rendered from the project as its export would show them: ${why}.`,
+				shots,
+			}
 		);
-		// The output frame showing at that moment: the last one that starts at or before it.
-		const indices = times.map((sec) =>
-			Math.min(Math.floor(programmeSecOf(document, sec) * EXPORT_FPS + 1e-6), lastIndex),
-		);
-		let frames: Awaited<ReturnType<NonNullable<MediaToolDeps["renderFrames"]>>>;
-		try {
-			const scene = JSON.stringify(buildSceneDescription(document));
-			frames = await deps.renderFrames(clips, scene, EXPORT_FPS, indices, maxWidth);
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			return text(`The frames could not be rendered: ${message}`, true);
-		}
-		if (!frames) return null;
-		const byIndex = new Map(frames.map((frame) => [frame.index, frame]));
-		return {
-			intro: `${times.length} frame(s) rendered from the project as its export would show them: ${why}.`,
-			shots: times.map((sec, i) => {
-				const frame = byIndex.get(indices[i]);
-				return {
-					caption: `${sec.toFixed(2)}s on the ruler`,
-					sec,
-					jpeg: frame?.jpeg ?? null,
-					...(frame ? { size: { width: frame.width, height: frame.height } } : {}),
-				};
-			}),
-		};
 	}
 
 	/**
@@ -827,7 +741,7 @@ export function createMediaTools(deps: MediaToolDeps): MediaTools {
 			// No export shows the project as it is: render its frames as an export would.
 			if (current && (!exported || stale)) {
 				const why = exported ? "it changed after its last export" : "it has no export yet";
-				const rendered = await renderProjectShots(current, query, count, maxWidth, why);
+				const rendered = await projectShots(current, query, count, maxWidth, why);
 				if (rendered) return rendered;
 			}
 			if (!exported) {
@@ -1649,7 +1563,7 @@ export function createMediaTools(deps: MediaToolDeps): MediaTools {
 						sides.push(times.map(() => null));
 						continue;
 					}
-					const rendered = await renderProjectShots(
+					const rendered = await projectShots(
 						document,
 						{ atSec: inRange },
 						inRange.length,
@@ -1840,19 +1754,6 @@ export function createMediaTools(deps: MediaToolDeps): MediaTools {
 		isBusy: () => take !== null || exporting || projectOperations > 0,
 		register,
 	};
-}
-
-/**
- * Where a ruler second plays in the export: the exporter's own projection, through the trims
- * (holes in the ruler that the export skips) and the speed regions (spans it plays faster).
- */
-function programmeSecOf(document: AxcutDocument, rulerSec: number): number {
-	return projectRawTimelineSecToPlayback(
-		document.timeline.clips,
-		document.timeline.trimRanges,
-		rulerSec,
-		readSpeedRegions(document),
-	);
 }
 
 /**

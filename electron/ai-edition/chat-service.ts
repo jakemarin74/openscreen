@@ -7,6 +7,7 @@
 
 import { randomUUID } from "node:crypto";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import type { ChatView } from "../../src/lib/ai-edition/chatActions";
 import type { ChatExecutionStep, ToolExecutionStep } from "../../src/lib/ai-edition/chatExecution";
 import {
 	type AxcutTimelineOperation,
@@ -335,6 +336,10 @@ export interface ChatRunEnv {
 	storeEffectImage?: ShaderEffectImageStore;
 	/** The user's saved style presets (`StylePresetService.list`). */
 	stylePresets?: () => Promise<StylePreset[]>;
+	/** What only the running app can lend the chat: frames to look at, media import. */
+	studio?: import("./deep-agent/studio-tools").ChatStudio;
+	/** Where the user is in the editor as they send this. */
+	view?: ChatView;
 	/** Runtime-only model retry override used by bounded measurement harnesses. */
 	maxRetries?: number;
 }
@@ -353,6 +358,13 @@ const NOOP_SINK: Required<ChatEventSink> = {
 	error: noop,
 	document: noop,
 };
+
+/** The message as the model reads it. What the user typed is what the conversation keeps. */
+function withView(message: string, view: ChatView | undefined): string {
+	return view?.playheadSec === undefined
+		? message
+		: `[The user's playhead is at ${view.playheadSec.toFixed(2)} s on the ruler.]\n${message}`;
+}
 
 export async function runChat(
 	projectId: string,
@@ -520,7 +532,7 @@ export async function runChat(
 			maxRetries: env.maxRetries,
 		},
 		history,
-		userMessage: message,
+		userMessage: withView(message, env.view),
 		sink: agentSink,
 		editsAllowed,
 		cursor: env.cursor,
@@ -528,6 +540,7 @@ export async function runChat(
 		checkShaderEffect: env.checkShaderEffect,
 		storeEffectImage: env.storeEffectImage,
 		stylePresets: env.stylePresets,
+		studio: env.studio,
 	});
 
 	const executionSteps = execution.finish(Boolean(result.cancelled));
@@ -594,6 +607,7 @@ export async function runChat(
 		// Return the accumulated edits even on Stop. The panel applies this once
 		// at the end of the turn, preserving one save and one undo step per turn.
 		document: result.mutated && editsAllowed ? result.document : undefined,
+		actions: result.cancelled ? undefined : result.actions,
 		toolCalls: appliedToolCalls.length ? appliedToolCalls : undefined,
 		userMessageCheckpointId: userMessage.checkpointId ?? undefined,
 		userMessageId: userMessage.id,

@@ -33,6 +33,7 @@ import {
 	CAPTION_WORDS_PER_LINE_MAX,
 	CAPTION_WORDS_PER_LINE_MIN,
 } from "../../../src/lib/ai-edition/captions/wordsPerLine";
+import type { ChatEditorAction } from "../../../src/lib/ai-edition/chatActions";
 import type { ToolExecutionStep } from "../../../src/lib/ai-edition/chatExecution";
 import { AUDIO_FADE_MAX_MS } from "../../../src/lib/ai-edition/document/audioTracks";
 import { VOCABULARY_MAX_CHARS } from "../../../src/lib/ai-edition/document/transcript";
@@ -71,6 +72,7 @@ import {
 	addZoomArgs,
 	addZoomsArgs,
 	type CursorTelemetryLoad,
+	consentRequired,
 	duplicateClipArgs,
 	effectImageToStore,
 	executeAgentTool,
@@ -128,6 +130,13 @@ import {
 	messageContentToThinking,
 	type OpenScreenChatModelConfig,
 } from "./chat-model";
+import {
+	type ChatStudio,
+	closeTurnCuts,
+	createStudioTools,
+	type StudioExecution,
+	studioPrompt,
+} from "./studio-tools";
 import { createTurnUsageAccumulator } from "./usage";
 
 export interface OpenScreenAgentSink {
@@ -416,23 +425,36 @@ function documentTool<S extends z.ZodType>(
 	runtime: ToolRuntime,
 	inTurn: TurnQueue,
 ) {
+	return turnTool(
+		holder,
+		sink,
+		{ name, description: TOOL_DESCRIPTIONS[name], schema },
+		(document, args) => runDocumentTool(document, name, args, editsAllowed, runtime),
+		runtime.signal,
+		inTurn,
+	);
+}
+
+/** A tool of the turn: queued, reported once with its real verdict, its edit kept for the next. */
+function turnTool<S extends z.ZodType>(
+	holder: DocumentHolder,
+	sink: OpenScreenAgentSink,
+	{ name, description, schema }: { name: string; description: string; schema: S },
+	run: (document: AxcutDocument, args: unknown) => Promise<StudioExecution>,
+	signal: AbortSignal | undefined,
+	inTurn: TurnQueue,
+) {
 	return tool(
 		(args: z.infer<S>, config?: ToolRunnableConfig) =>
 			inTurn(async () => {
-				runtime.signal?.throwIfAborted();
+				signal?.throwIfAborted();
 				const step = toolExecutionStep(name, args);
 				step.id = config?.toolCall?.id ?? step.id;
 				sink.executionStep?.(step);
 				sink.toolStart(name, args);
 				try {
-					const execution = await runDocumentTool(
-						holder.current,
-						name,
-						args,
-						editsAllowed,
-						runtime,
-					);
-					runtime.signal?.throwIfAborted();
+					const execution = await run(holder.current, args);
+					signal?.throwIfAborted();
 					if (execution.document) {
 						holder.current = execution.document;
 						sink.document?.(execution.document);
@@ -444,20 +466,20 @@ function documentTool<S extends z.ZodType>(
 						durationMs: Math.max(0, Date.now() - step.startedAt),
 						summary: executionSummary(execution),
 					});
-					return execution.resultJson;
+					return execution.content ?? execution.resultJson;
 				} catch (error) {
 					sink.executionStep?.({
 						...step,
-						status: runtime.signal?.aborted ? "stopped" : "failed",
+						status: signal?.aborted ? "stopped" : "failed",
 						durationMs: Math.max(0, Date.now() - step.startedAt),
-						summary: runtime.signal?.aborted
+						summary: signal?.aborted
 							? undefined
 							: executionText(error instanceof Error ? error.message : String(error)),
 					});
 					throw error;
 				}
 			}),
-		{ name, description: TOOL_DESCRIPTIONS[name], schema },
+		{ name, description, schema },
 	);
 }
 
@@ -626,8 +648,8 @@ export function buildTools(
 	sink: OpenScreenAgentSink,
 	editsAllowed = true,
 	runtime: ToolRuntime = {},
+	inTurn: TurnQueue = turnQueue(),
 ) {
-	const inTurn = turnQueue();
 	return TOOL_ARG_SCHEMAS.map(([name, schema]) =>
 		documentTool(holder, sink, name, schema, editsAllowed, runtime, inTurn),
 	);
@@ -729,6 +751,8 @@ export interface InvokeArgs {
 	storeEffectImage?: ShaderEffectImageStore;
 	/** Injected the same way: the user's saved style presets. */
 	stylePresets?: () => Promise<StylePreset[]>;
+	/** Injected the same way: the app's own tools, the chat's eyes among them. */
+	studio?: ChatStudio;
 }
 
 /** One cheap probe per asset, run before the tools are built so the very first
@@ -787,6 +811,8 @@ export function modelCallText(turnText: string, delta: string, startsCall: boole
 }
 
 export interface InvokeResult {
+	/** What the turn asks the editor to do once its document is applied. */
+	actions?: ChatEditorAction[];
 	cancelled?: boolean;
 	usage: AgentTurnUsage;
 	text: string;
@@ -812,6 +838,24 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 	const usage = createTurnUsageAccumulator();
 	const holder: DocumentHolder = { current: document };
 	const initialDocumentJSON = JSON.stringify(document);
+	const actions: ChatEditorAction[] = [];
+	/** The document as the turn leaves it, and whether that is a change. */
+	const outcome = () => {
+		let current = holder.current;
+		if (args.studio) {
+			try {
+				current = closeTurnCuts(document, current);
+			} catch (error) {
+				// The cuts still play and export as marks on the trim row.
+				console.warn("[agent] could not close up the turn's cuts:", error);
+			}
+		}
+		return {
+			document: current,
+			mutated: JSON.stringify(current) !== initialDocumentJSON,
+			...(actions.length ? { actions } : {}),
+		};
+	};
 
 	// ponytail: build a fresh agent per turn (same pattern as axcut). The
 	// runtime side-effects (langgraph thread) are tied to the agent instance —
@@ -821,9 +865,11 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 		signal.throwIfAborted();
 		const chatModel = await abortable(createOpenScreenChatModel(model), signal);
 		const availableByAssetId = await abortable(probeCursorTelemetry(document, args.cursor), signal);
-		const tools = buildTools(
+		const inTurn = turnQueue();
+		const toolSink = { ...sink, executionStep: toolExecutions.publish };
+		const documentTools = buildTools(
 			holder,
-			{ ...sink, executionStep: toolExecutions.publish },
+			toolSink,
 			editsAllowed,
 			{
 				signal,
@@ -834,12 +880,37 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 				storeEffectImage: args.storeEffectImage,
 				stylePresets: args.stylePresets,
 			},
+			inTurn,
 		);
+		// Pictures in a tool's answer are the Claude API's: the other providers here take text only.
+		const canSee = model.provider === "anthropic";
+		const studioTools = args.studio
+			? createStudioTools(args.studio, {
+					canSee,
+					startDocument: document,
+					action: (action) => actions.push(action),
+				}).map((studioTool) =>
+					turnTool(
+						holder,
+						toolSink,
+						studioTool,
+						async (current, toolArgs) =>
+							studioTool.mutating && !editsAllowed
+								? consentRequired(studioTool.name, toolArgs)
+								: studioTool.run(current, toolArgs),
+						signal,
+						inTurn,
+					),
+				)
+			: [];
+		const tools = [...documentTools, ...studioTools];
 		const agent = createAgent({
 			signal,
 			model: chatModel,
 			tools,
-			systemPrompt: buildSystemPrompt({ editsAllowed }),
+			systemPrompt:
+				buildSystemPrompt({ editsAllowed, canExport: args.studio !== undefined }) +
+				(args.studio ? studioPrompt(canSee) : ""),
 			middleware: anthropicCachingMiddleware(chatModel),
 		}).withConfig({
 			// ponytail: NOT optional. LangGraph's default is 25 steps, and an
@@ -925,7 +996,6 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 			}
 		}
 
-		const mutated = JSON.stringify(holder.current) !== initialDocumentJSON;
 		if (!finalText.trim()) {
 			// ponytail: surface the upstream payload so we can see why MiniMax
 			// (or any other anthropic-shaped provider) is producing no text.
@@ -947,15 +1017,14 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 					.map((e) => e.event)
 					.join(",")}). Last chunk: ${sample}`;
 			sink.error(reason);
-			return { text: "", document: holder.current, mutated, reason, usage: usage.snapshot() };
+			return { text: "", ...outcome(), reason, usage: usage.snapshot() };
 		}
-		return { text: finalText, document: holder.current, mutated, usage: usage.snapshot() };
+		return { text: finalText, ...outcome(), usage: usage.snapshot() };
 	} catch (err) {
 		if (args.signal?.aborted) {
 			return {
 				text: finalText,
-				document: holder.current,
-				mutated: JSON.stringify(holder.current) !== initialDocumentJSON,
+				...outcome(),
 				cancelled: true,
 				usage: usage.snapshot(),
 			};
@@ -979,8 +1048,7 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 		sink.error(reason);
 		return {
 			text: "",
-			document: holder.current,
-			mutated: JSON.stringify(holder.current) !== initialDocumentJSON,
+			...outcome(),
 			reason,
 			usage: usage.snapshot(),
 		};
