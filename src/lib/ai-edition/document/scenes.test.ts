@@ -7,6 +7,7 @@ import {
 	documentOfScenes,
 	joinSceneToPrevious,
 	listScenes,
+	moveClipRun,
 	renameScene,
 	sceneFileName,
 	startSceneAt,
@@ -139,6 +140,15 @@ describe("scenes", () => {
 			},
 		);
 		expect(names(document)).toEqual(["#1", "Log in", "#3"]);
+	});
+
+	it("moves every piece of a scene together", () => {
+		const cut = rippleDeleteRawSpan(project(), 13, 15);
+		const pieces = listScenes(cut)[1].clipIds;
+		const order = (doc: AxcutDocument) => doc.timeline.clips.map((c) => c.assetId).join("");
+		expect(order(moveClipRun(cut, pieces, 0))).toBe("bbac");
+		expect(order(moveClipRun(cut, pieces, 2))).toBe("acbb");
+		expect(moveClipRun(cut, pieces, 1)).toBe(cut);
 	});
 
 	it("does not count a title card as a scene", () => {

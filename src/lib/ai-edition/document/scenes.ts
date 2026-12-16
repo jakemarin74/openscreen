@@ -129,6 +129,25 @@ export function joinSceneToPrevious(document: AxcutDocument, sceneId: string): A
 }
 
 /**
+ * Move these clips, in their timeline order, so that `toIndex` of the other clips come before
+ * them. Pure; the same document when nothing moves.
+ */
+export function moveClipRun(
+	document: AxcutDocument,
+	clipIds: readonly string[],
+	toIndex: number,
+): AxcutDocument {
+	const ids = new Set(clipIds);
+	const clips = document.timeline.clips;
+	const run = clips.filter((clip) => ids.has(clip.id));
+	const others = clips.filter((clip) => !ids.has(clip.id));
+	const at = Math.max(0, Math.min(toIndex, others.length));
+	const next = [...others.slice(0, at), ...run, ...others.slice(at)];
+	if (next.every((clip, i) => clip === clips[i])) return document;
+	return withClipsChanged(document, next);
+}
+
+/**
  * The document holding only these scenes, laid back to back in timeline order, with the zooms,
  * annotations, speed, sound and everything else that sits on them. What a scene export renders;
  * never saved.

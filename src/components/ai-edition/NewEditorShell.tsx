@@ -85,6 +85,7 @@ import {
 	type FaceTakeOutput,
 	type VoiceoverMode,
 } from "./v4/AddAudioLayerDialog";
+import { markOrCut } from "./v4/cutRange";
 import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
@@ -1639,7 +1640,15 @@ export function NewEditorShell() {
 			}
 			if (matchesShortcut(e, shortcuts.addTrim, isMac)) {
 				e.preventDefault();
-				void tl.addTrim(newRegionDurationSec());
+				void markOrCut({
+					playheadSec: useProjectStore.getState().currentTimeSec,
+					totalSec: tl.clips.at(-1)?.timelineEndSec ?? 0,
+					newRangeSec: newRegionDurationSec(),
+					cut: tl.cutSpan,
+					seek: (sec) => useProjectStore.getState().setCurrentTime(sec),
+				}).then((result) => {
+					if (result === "nothing") toast.info(tt("cut.nothing"));
+				});
 				return;
 			}
 			if (matchesShortcut(e, shortcuts.addAnnotation, isMac)) {
@@ -1713,6 +1722,7 @@ export function NewEditorShell() {
 		togglePlay,
 		handleSeek,
 		openVoiceoverFlow,
+		tt,
 	]);
 
 	const showTimeline = mode !== "rec";

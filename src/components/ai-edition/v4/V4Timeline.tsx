@@ -115,6 +115,8 @@ import { ScenesMenu } from "../scenes/ScenesMenu";
 import { useScenes } from "../scenes/useScenes";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
+import { CutRangePanel } from "./CutRangePanel";
+import { markOrCut, useCutRange } from "./cutRange";
 import styles from "./EditorShellV4.module.css";
 import { IdleHighlight, IdleSuggestionsButton } from "./IdleSuggestions";
 import { collectJoinSignals } from "./joinSignals";
@@ -143,7 +145,7 @@ type TimelineApi = ReturnType<typeof useTimeline>;
 
 const ASSET_MIME = "application/x-axcut-asset";
 
-type ToolId = "cut" | "comment" | "speed";
+type ToolId = "comment" | "speed";
 
 // "Nice" ruler steps, from a 20th of a second up to an hour. The one that gets
 // used depends on the zoom (see rulerTicks), so the ladder has to cover both a
@@ -239,8 +241,12 @@ function cardFitsDuration(cardPx: number, text: string): boolean {
 }
 
 const CLIP_GUTTER_PX = 6;
-/** Room a scene name needs beside the duration before it is worth showing. */
+/** The hairline at a cut inside a scene. */
+const SCENE_CUT_PX = 1.5;
+/** Room a scene name needs beside the duration for both to show. */
 const SCENE_NAME_MIN_PX = 70;
+/** The narrowest bar that shows a scene name; below the room for both, the name wins. */
+const SCENE_NAME_CARD_PX = 130;
 
 /** Enter and Space belong to the focused button. The shell's play/pause shortcut is Space on
  *  WINDOW and `preventDefault()`s it, which cancels the button's own activation, so the
@@ -756,9 +762,11 @@ export function V4Timeline({
 	// live target slides sideways by the dragged clip's own width+gap (with
 	// a CSS transition) to open a visible gap at the drop point — a manual
 	// FLIP-style reorder rather than a static insertion line.
+	// What moves is a run of neighbors: the whole scene, or one bar with Option/Alt held.
 	const [clipDrag, setClipDrag] = useState<{
-		id: string;
 		from: number;
+		/** How many bars move together, from `from` on. */
+		count: number;
 		target: number;
 		pointerDeltaX: number;
 		shiftPx: number;
@@ -770,6 +778,12 @@ export function V4Timeline({
 		sourceStartSec: number;
 		sourceEndSec: number;
 	} | null>(null);
+	const cutRange = useCutRange((s) => s.range);
+	const setCutRange = useCutRange((s) => s.setRange);
+	// A mark belongs to the project it was made in.
+	const projectId = useProjectStore((s) => s.projectId);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: run when the project changes
+	useEffect(() => () => setCutRange(null), [projectId, setCutRange]);
 	const { settings, set: setSettings } = useEditorSettings();
 
 	const [autoEnhanceOpen, setAutoEnhanceOpen] = useState(false);
@@ -1025,6 +1039,27 @@ export function V4Timeline({
 			const target = e.target as HTMLElement;
 			if (target.closest("[data-clip-id]") || target.closest(`.${styles.lanePill}`)) return;
 			tl.clearSelection();
+			// Shift: mark a stretch to cut instead of moving the playhead.
+			const canvas = canvasRef.current?.getBoundingClientRect();
+			if (e.shiftKey && canvas && canvas.width > 0) {
+				e.preventDefault();
+				const startX = e.clientX;
+				const secAt = (clientX: number) =>
+					Math.max(0, Math.min(total, ((clientX - canvas.left) / canvas.width) * total));
+				const anchor = secAt(startX);
+				const mark = (ev: PointerEvent) => {
+					if (Math.abs(ev.clientX - startX) < 4) return;
+					const sec = secAt(ev.clientX);
+					setCutRange({ startSec: Math.min(anchor, sec), endSec: Math.max(anchor, sec) });
+				};
+				const done = () => {
+					window.removeEventListener("pointermove", mark);
+					window.removeEventListener("pointerup", done);
+				};
+				window.addEventListener("pointermove", mark);
+				window.addEventListener("pointerup", done);
+				return;
+			}
 			seekToClientX(e.clientX, true);
 			// Sonde de fluidité (diagnostic) : marque la fenêtre de drag pour que les
 			// intervalles rAF mesurés pendant le scrub soient comptés à part.
@@ -1052,7 +1087,7 @@ export function V4Timeline({
 			window.addEventListener("pointermove", move);
 			window.addEventListener("pointerup", up);
 		},
-		[seekToClientX, tl, setCurrentTime, showLanes, canSeek, seekEpochRef],
+		[seekToClientX, tl, setCurrentTime, showLanes, canSeek, seekEpochRef, total, setCutRange],
 	);
 
 	const [activePillDrag, setActivePillDrag] = useState<{
@@ -1644,6 +1679,22 @@ export function V4Timeline({
 			<ZoomIn size={12} />
 		);
 
+	// Bars of one scene that sit next to each other read as one block: a hairline where footage
+	// was cut instead of the gap between scenes, and one name with the scene's own length.
+	const { scenes, rename: renameScene } = useScenes();
+	const [renamingClipId, setRenamingClipId] = useState<string | null>(null);
+	const sceneByClip = useMemo(
+		() => new Map(scenes.flatMap((scene) => scene.clipIds.map((id) => [id, scene] as const))),
+		[scenes],
+	);
+	const sameScene = useCallback(
+		(left: number, right: number) => {
+			const scene = sceneByClip.get(clips[left]?.id ?? "");
+			return scene !== undefined && scene === sceneByClip.get(clips[right]?.id ?? "");
+		},
+		[sceneByClip, clips],
+	);
+
 	// Drag a clip left/right to reorder it relative to its neighbours. Pointer-
 	// driven (like the lane pills), not HTML5 DnD — that's reserved for dropping
 	// a *new* asset in from the media panel. A short move threshold keeps a
@@ -1663,15 +1714,22 @@ export function V4Timeline({
 			const clipEl = (e.currentTarget as HTMLElement) ?? null;
 			if (!container || !clipEl) return;
 			const startX = e.clientX;
-			const from = clips.findIndex((c) => c.id === clip.id);
-			if (from < 0) return;
+			const grabbed = clips.findIndex((c) => c.id === clip.id);
+			if (grabbed < 0) return;
+			let from = grabbed;
+			let end = grabbed + 1;
+			if (!e.altKey) {
+				while (from > 0 && sameScene(from - 1, from)) from--;
+				while (end < clips.length && sameScene(end - 1, end)) end++;
+			}
+			const count = end - from;
+			if (count === clips.length) return;
+			const wholeScene = !e.altKey;
 			didClipDragRef.current = false;
 			let dragging = false;
 			// Width + gap the dragged clip displaces its neighbours by — measured
 			// once at drag start (only its position changes during the drag, not
 			// its size).
-			const shiftAmount = clipEl.getBoundingClientRect().width + CLIP_GUTTER_PX;
-
 			// Boundaries are captured once, before any transform is applied —
 			// re-querying live rects mid-drag would pick up the dragged clip's own
 			// translated (pointer-following) position and corrupt the math, since
@@ -1679,6 +1737,8 @@ export function V4Timeline({
 			const originalRects = Array.from(
 				container.querySelectorAll<HTMLElement>("[data-clip-id]"),
 			).map((el) => el.getBoundingClientRect());
+			const shiftAmount =
+				(originalRects[end - 1]?.right ?? 0) - (originalRects[from]?.left ?? 0) + CLIP_GUTTER_PX;
 			const boundaries =
 				originalRects.length === 0
 					? [0]
@@ -1693,6 +1753,8 @@ export function V4Timeline({
 				let bi = 0;
 				let bd = Number.POSITIVE_INFINITY;
 				for (let i = 0; i < boundaries.length; i++) {
+					// A scene is not dropped into the middle of another one.
+					if (wholeScene && i > 0 && i < clips.length && sameScene(i - 1, i)) continue;
 					const d = Math.abs(boundaries[i] - clientX);
 					if (d < bd) {
 						bd = d;
@@ -1703,10 +1765,10 @@ export function V4Timeline({
 			};
 			// insertFull indexes the full array; moveClip (and our own preview
 			// math) target the array with the dragged clip already removed, so
-			// shift down by one when the drop point is to the right of its origin.
+			// shift down by what was dragged when the drop point is to the right of it.
 			const computeTarget = (clientX: number) => {
 				const insertFull = computeInsertFull(clientX);
-				return insertFull > from ? insertFull - 1 : insertFull;
+				return insertFull >= end ? insertFull - count : Math.min(insertFull, from);
 			};
 
 			const move = (ev: PointerEvent) => {
@@ -1715,8 +1777,8 @@ export function V4Timeline({
 				didClipDragRef.current = true;
 				const target = computeTarget(ev.clientX);
 				setClipDrag({
-					id: clip.id,
 					from,
+					count,
 					target,
 					pointerDeltaX: ev.clientX - startX,
 					shiftPx: shiftAmount,
@@ -1730,14 +1792,17 @@ export function V4Timeline({
 					// Keep the slid-open preview on screen through the async save so
 					// there's no one-frame snap-back to the original order before the
 					// store's new order lands.
-					if (target !== from) await tl.moveClip(clip.id, target);
+					if (target !== from) {
+						const ids = clips.slice(from, end).map((c) => c.id);
+						await tl.moveClips(ids, target);
+					}
 				}
 				setClipDrag(null);
 			};
 			window.addEventListener("pointermove", move);
 			window.addEventListener("pointerup", up);
 		},
-		[clips, tl],
+		[clips, tl, sameScene],
 	);
 
 	// Pull a selected clip's edge to trim its in or out point; pull it back out to restore what
@@ -1807,12 +1872,6 @@ export function V4Timeline({
 	// `shortcut` is the user's live binding, shown as the tooltip's chip. The strings carry no key:
 	// these actions can be remapped, and a key written into a translation would then lie.
 	const tools: Array<{ id: ToolId; label: string; shortcut: string; icon: React.ReactNode }> = [
-		{
-			id: "cut",
-			label: t("buttons.addTrim"),
-			shortcut: formatBinding(shortcuts.addTrim, isMac),
-			icon: <Scissors size={16} />,
-		},
 		{
 			id: "comment",
 			label: t("buttons.addAnnotation"),
@@ -1885,21 +1944,22 @@ export function V4Timeline({
 	// in preview and export and stay editable; the same row takes them all off again.
 	const hasStepLabels = tl.annotationRegions.some(isStepLabel);
 	// Title and end cards are stills from the brand kit: there is nothing to re-record.
-	// The scene's name shows on its first clip, and again wherever its clips pick up after
-	// another scene's.
-	const { scenes, rename: renameScene } = useScenes();
-	const [renamingClipId, setRenamingClipId] = useState<string | null>(null);
-	const sceneByHeadClip = useMemo(() => {
-		const byClip = new Map(scenes.flatMap((scene) => scene.clipIds.map((id) => [id, scene])));
-		const heads = new Map<string, Scene>();
-		let previous: Scene | undefined;
-		for (const clip of clips) {
-			const scene = byClip.get(clip.id);
-			if (scene && scene !== previous) heads.set(clip.id, scene);
-			previous = scene;
+	// The bar that carries its block's name: the first one wide enough, else the first.
+	const sceneLabelByClip = new Map<string, { scene: Scene; durationSec: number }>();
+	for (let first = 0; first < clips.length; ) {
+		let end = first + 1;
+		while (end < clips.length && sameScene(end - 1, end)) end++;
+		const run = clips.slice(first, end);
+		const scene = sceneByClip.get(clips[first].id);
+		if (scene) {
+			const durationSec = run.reduce((sum, c) => sum + c.timelineEndSec - c.timelineStartSec, 0);
+			const fits = run.find(
+				(c) => (c.timelineEndSec - c.timelineStartSec) * pxPerSec >= SCENE_NAME_CARD_PX,
+			);
+			sceneLabelByClip.set((fits ?? run[0]).id, { scene, durationSec });
 		}
-		return heads;
-	}, [scenes, clips]);
+		first = end;
+	}
 	const brandCardClipIds = useMemo(
 		() =>
 			new Set(
@@ -2040,17 +2100,21 @@ export function V4Timeline({
 	// then land exactly where the reprojection (document/timeline.ts#moveClip)
 	// puts them on drop. Returns px shift + whether it should track immediately
 	// (the region on the dragged clip follows the pointer with no easing).
+	const clipPreviewShift = (idx: number): { px: number; immediate: boolean } => {
+		if (!clipDrag) return { px: 0, immediate: false };
+		const { from, count, target, pointerDeltaX, shiftPx } = clipDrag;
+		if (idx >= from && idx < from + count) return { px: pointerDeltaX, immediate: true };
+		if (idx >= from + count && idx < target + count) return { px: -shiftPx, immediate: false };
+		if (idx >= target && idx < from) return { px: shiftPx, immediate: false };
+		return { px: 0, immediate: false };
+	};
 	const regionPreviewShift = (startSec: number): { px: number; immediate: boolean } => {
 		if (!clipDrag) return { px: 0, immediate: false };
 		const idx = clips.findIndex(
 			(c) => startSec >= c.timelineStartSec && startSec < c.timelineEndSec,
 		);
 		if (idx < 0) return { px: 0, immediate: false };
-		const { from, target, pointerDeltaX, shiftPx } = clipDrag;
-		if (idx === from) return { px: pointerDeltaX, immediate: true };
-		if (target > from && idx > from && idx <= target) return { px: -shiftPx, immediate: false };
-		if (target < from && idx >= target && idx < from) return { px: shiftPx, immediate: false };
-		return { px: 0, immediate: false };
+		return clipPreviewShift(idx);
 	};
 
 	// One rendered pill box — either the whole region (normal case) or one
@@ -2509,6 +2573,22 @@ export function V4Timeline({
 								{...idleHandlers}
 							/>
 							<span className={styles.tlToolSep} aria-hidden />
+							<CutRangePanel
+								label={t("buttons.addTrim")}
+								shortcut={formatBinding(shortcuts.addTrim, isMac)}
+								totalSec={total}
+								onScissors={() => {
+									void markOrCut({
+										playheadSec: useProjectStore.getState().currentTimeSec,
+										totalSec: total,
+										newRangeSec: newRegionDurationSec(),
+										cut: tl.cutSpan,
+										seek: setCurrentTime,
+									}).then((result) => {
+										if (result === "nothing") toast.info(t("cut.nothing"));
+									});
+								}}
+							/>
 							{tools.map((tool) => (
 								<Fragment key={tool.id}>
 									<Tooltip content={tool.label} shortcut={tool.shortcut}>
@@ -2522,7 +2602,6 @@ export function V4Timeline({
 												const dur = newRegionDurationSec();
 												if (tool.id === "speed") void tl.addSpeed(dur);
 												if (tool.id === "comment") void tl.addAnnotation(dur);
-												if (tool.id === "cut") void tl.addTrim(dur);
 											}}
 										>
 											{tool.icon}
@@ -2731,6 +2810,17 @@ export function V4Timeline({
 				<div className={styles.tlRulerRow} onPointerDown={startScrub}>
 					<div className={styles.tlCanvas} style={canvasStyle}>
 						<div className={styles.tlRuler}>
+							{showLanes && cutRange ? (
+								<div
+									aria-hidden
+									data-testid="cut-range"
+									className={styles.tlCutRange}
+									style={{
+										left: `${pctAt(cutRange.startSec)}%`,
+										width: `${Math.max(0, pctOf(cutRange.endSec - cutRange.startSec))}%`,
+									}}
+								/>
+							) : null}
 							{rulerTicks.ticks.map((tick) => (
 								<div
 									key={tick.sec}
@@ -2748,6 +2838,17 @@ export function V4Timeline({
 
 				<div ref={tracksRef} className={styles.tlTracks} onPointerDown={startScrub}>
 					<div ref={canvasRef} className={styles.tlCanvas} style={canvasStyle}>
+						{showLanes && cutRange ? (
+							<div
+								aria-hidden
+								data-testid="cut-range"
+								className={styles.tlCutRange}
+								style={{
+									left: `${pctAt(cutRange.startSec)}%`,
+									width: `${Math.max(0, pctOf(cutRange.endSec - cutRange.startSec))}%`,
+								}}
+							/>
+						) : null}
 						{snapPct !== null ? (
 							<div aria-hidden className={styles.tlSnapGuide} style={{ left: `${snapPct}%` }} />
 						) : null}
@@ -2953,22 +3054,14 @@ export function V4Timeline({
 								const asset = tl.assets.find((a) => a.id === c.assetId);
 								const clipVideoUrl = videoSources.find((v) => v.id === c.assetId)?.src;
 								const selected = tl.clipSelection === c.id;
-								const dragging = clipDrag?.id === c.id;
+								const dragging = clipPreviewShift(i).immediate;
 								// Siblings between the dragged clip's origin and its live
 								// target slide sideways (via the base .tlClip transition) to
 								// open a gap at the drop point; the dragged clip itself
 								// follows the pointer directly (see .tlClipDragging's
 								// transition:none override).
-								let clipTransform: string | undefined;
-								if (dragging) {
-									clipTransform = `translateX(${clipDrag.pointerDeltaX}px)`;
-								} else if (clipDrag) {
-									const { from, target, shiftPx } = clipDrag;
-									if (target > from && i > from && i <= target)
-										clipTransform = `translateX(${-shiftPx}px)`;
-									else if (target < from && i >= target && i < from)
-										clipTransform = `translateX(${shiftPx}px)`;
-								}
+								const preview = clipPreviewShift(i);
+								const clipTransform = preview.px ? `translateX(${preview.px}px)` : undefined;
 								// Too narrow to hold its own controls. An insertion of a few tenths
 								// of a second on a half-minute timeline is a handful of pixels, and
 								// there is no arrangement that fits a button inside that — so while
@@ -2979,11 +3072,17 @@ export function V4Timeline({
 									(nav.end * total - boxStart - boxLen) * pxPerSec < NARROW_CLIP_CONTROLS_OUTSET_PX;
 								// The gutter is taken out of the card's own width below, so the
 								// room the label actually has is that much less than the span.
-								const durText = formatSec(dur);
+								// A block of several bars shows the length of the whole; each bar's own is in
+								// its tooltip.
+								const durText = formatSec(sceneLabelByClip.get(c.id)?.durationSec ?? dur);
 								// The gutter separates two cards; the last one has nothing after it and
 								// reaches the end of the timeline.
-								const gutterPx = i === clips.length - 1 ? 0 : CLIP_GUTTER_PX;
-								const scene = sceneByHeadClip.get(c.id);
+								const joinsPrevious = sameScene(i - 1, i);
+								const joinsNext = sameScene(i, i + 1);
+								const gutterPx =
+									i === clips.length - 1 ? 0 : joinsNext ? SCENE_CUT_PX : CLIP_GUTTER_PX;
+								const sceneHead = sceneLabelByClip.get(c.id);
+								const scene = sceneHead?.scene;
 								const sceneLabel =
 									scene && (scene.name ?? t("scenes.numbered", { number: scene.number }));
 								return (
@@ -2995,6 +3094,8 @@ export function V4Timeline({
 											// Amber, because nobody shot it. Same token the mark it replaces
 											// used, so an insertion still reads as one at a glance.
 											isGeneratedAssetId(c.assetId) ? ` ${styles.tlClipGenerated}` : ""
+										}${joinsPrevious ? ` ${styles.tlClipJoinsPrevious}` : ""}${
+											joinsNext ? ` ${styles.tlClipJoinsNext}` : ""
 										}${selected ? ` ${styles.tlClipSel}` : ""}${
 											dragging ? ` ${styles.tlClipDragging}` : ""
 										}`}
@@ -3032,7 +3133,7 @@ export function V4Timeline({
 										}}
 										// The file name is here rather than on the card: which file a clip
 										// comes from matters less than what can be done with it.
-										title={`${sceneLabel ? `${sceneLabel}\n` : ""}${asset?.label ?? c.assetId}\n${t("toolbar.dragToReorderHint")}`}
+										title={`${sceneLabel ? `${sceneLabel}\n` : ""}${asset?.label ?? c.assetId} · ${formatSec(dur)}\n${t("toolbar.dragToReorderHint")}${joinsPrevious || joinsNext ? `\n${t("scenes.dragPieceHint")}` : ""}`}
 									>
 										<ClipWaveform
 											videoUrl={clipVideoUrl}
@@ -3092,10 +3193,7 @@ export function V4Timeline({
 														onDone={() => setRenamingClipId(null)}
 													/>
 												</span>
-											) : cardFitsDuration(
-													boxLen * pxPerSec - gutterPx - SCENE_NAME_MIN_PX,
-													durText,
-												) ? (
+											) : boxLen * pxPerSec >= SCENE_NAME_CARD_PX ? (
 												<button
 													type="button"
 													className={styles.tlClipScene}
@@ -3113,7 +3211,15 @@ export function V4Timeline({
 													{sceneLabel}
 												</button>
 											) : null}
-											{cardFitsDuration(boxLen * pxPerSec - gutterPx, durText) ? (
+											{(sceneHead || !(joinsPrevious || joinsNext)) &&
+											cardFitsDuration(
+												boxLen * pxPerSec -
+													gutterPx -
+													(sceneHead && boxLen * pxPerSec >= SCENE_NAME_CARD_PX
+														? SCENE_NAME_MIN_PX
+														: 0),
+												durText,
+											) ? (
 												<span className={styles.tlClipDuration}>{durText}</span>
 											) : null}
 										</div>

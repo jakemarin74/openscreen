@@ -2455,3 +2455,54 @@
 	min-width: 0;
 	flex: 0 1 auto;
 }
+/* Neighboring bars of one scene: square where they meet, so the block reads as one. */
+.tlClipJoinsPrevious {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+.tlClipJoinsNext {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+/* The selected bar's ring is drawn outside it, over the bars it touches. */
+.tlClipSel {
+	z-index: 1;
+}
+
+/* The stretch marked to be cut, on the ruler and down through the lanes. */
+.tlCutRange {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	z-index: 5;
+	box-sizing: border-box;
+	border: 0 solid var(--danger);
+	border-width: 0 1.5px;
+	background: color-mix(in oklab, var(--danger) 22%, transparent);
+	pointer-events: none;
+}
+.cutPlayheadBtn,
+.cutConfirmBtn {
+	height: 30px;
+	padding: 0 11px;
+	border-radius: 9px;
+	border: 1px solid var(--border);
+	background: transparent;
+	color: var(--fg-2);
+	font: 500 12.5px/1 var(--font-body);
+	white-space: nowrap;
+	cursor: pointer;
+}
+.cutPlayheadBtn:hover {
+	background: var(--surface-3);
+}
+.cutConfirmBtn {
+	border-color: transparent;
+	background: var(--danger);
+	color: #fff;
+	font-weight: 600;
+}
+.cutConfirmBtn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}

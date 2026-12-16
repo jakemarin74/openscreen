@@ -291,7 +291,7 @@ const DECLARED: WritePath[] = [
 	w("src/lib/ai-edition/store/useTimeline.ts", "addCameraFullscreen", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addLayoutChange", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addSpeed", "save", "gesture"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "addTrim", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "cutSpan", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addZoom", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addZoomsBulk", "save", "gesture"),
 	// The Clear timeline button: every edit region in one write, so one undo step.
@@ -311,6 +311,7 @@ const DECLARED: WritePath[] = [
 	w("src/lib/ai-edition/store/useTimeline.ts", "duplicateClip", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "insertClipAt", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "moveClip", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "moveClips", "save", "gesture"),
 	// Timeline audio tracks (issue #350). Each is a direct user edit — drag or resize
 	// the track (placeAudioTrack), change its payload (updateAudioTrack, which
 	// setAudioTrackGain routes through), or delete it — one undo step apiece.

@@ -52,3 +52,11 @@ export function formatSeconds(value: number): string {
 export function formatMs(ms: number): string {
 	return formatSec(ms / 1000);
 }
+
+/** Seconds of a typed time: `2:15.5`, `1:02:15`, or plain seconds. Null when it is not one. */
+export function parseTimecode(text: string): number | null {
+	const match = /^\s*(?:(?:(\d+):)?(\d+):)?(\d+(?:[.,]\d*)?|[.,]\d+)\s*$/.exec(text);
+	if (!match) return null;
+	const [, hours = "0", minutes = "0", seconds] = match;
+	return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds.replace(",", "."));
+}

@@ -36,6 +36,7 @@ import {
 } from "../document/layout";
 import { resolveAspectRatioValue } from "../document/outputFormat";
 import { rippleDeleteRawSpan } from "../document/rippleCut";
+import { moveClipRun } from "../document/scenes";
 import {
 	clearEditRegions,
 	countEditRegions,
@@ -558,16 +559,23 @@ export function useTimeline() {
 	// everything after slides left and the ruler gets shorter (`rippleCut.ts`). Pulling the
 	// edge of the clip either side back out restores the footage. Overlay cuts already in a
 	// project keep working as they always did; only new cuts ripple.
-	const addTrim = useCallback(
-		async (durationSec = DEFAULT_NEW_REGION_SEC) => {
+	const cutSpan = useCallback(
+		async (startSec: number, endSec: number) => {
 			const doc = useProjectStore.getState().document;
 			if (!doc) return false;
-			const playhead = playheadSec();
-			const next = rippleDeleteRawSpan(doc, playhead, playhead + durationSec);
+			const next = rippleDeleteRawSpan(doc, startSec, endSec);
 			if (next === doc) return false;
 			return saveDocument(next, { history: true });
 		},
 		[saveDocument],
+	);
+
+	const addTrim = useCallback(
+		(durationSec = DEFAULT_NEW_REGION_SEC) => {
+			const playhead = playheadSec();
+			return cutSpan(playhead, playhead + durationSec);
+		},
+		[cutSpan],
 	);
 
 	const addAnnotation = useCallback(
@@ -1651,6 +1659,16 @@ export function useTimeline() {
 		[document, saveDocument],
 	);
 
+	/** Move a run of neighboring clips together: a scene, or the part of it dragged. */
+	const moveClips = useCallback(
+		async (clipIds: string[], toIndex: number) => {
+			if (!document) return;
+			const next = moveClipRun(document, clipIds, toIndex);
+			if (next !== document) await saveDocument(next, { history: true });
+		},
+		[document, saveDocument],
+	);
+
 	// Duplicate a clip in place (same asset + source range), inserted right
 	// after the original, then resequenced. Mirrors Axcut's Ctrl+C/Ctrl+V.
 	// Delegates to the shared implementation (see moveClip above).
@@ -1929,6 +1947,7 @@ export function useTimeline() {
 		applyIdleSuggestions,
 		smoothJoins,
 		addTrim,
+		cutSpan,
 		addAnnotation,
 		replaceStepLabels,
 		addSpeed,
@@ -1952,6 +1971,7 @@ export function useTimeline() {
 		insertClipAt,
 		moveClip,
 		duplicateClip,
+		moveClips,
 		removeClip,
 		selectClip,
 		updateTrim,

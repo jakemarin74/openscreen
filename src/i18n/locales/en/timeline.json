@@ -4,7 +4,7 @@
 		"autoFocusAll": "Auto-Focus for all zooms",
 		"autoFocusAllTip": "All zooms follow the cursor. Off: you choose the focus of each zoom.",
 		"clearTimeline": "Remove all zooms, trims, speeds, annotations and Full Camera. Clips, audio and captions stay.",
-		"addTrim": "Add a trim: removes a section of the video at the current time",
+		"addTrim": "Cut out a section: choose where it starts and ends",
 		"addAnnotation": "Add text, an arrow, an image or a blur at the current time",
 		"addSpeed": "Add a speed change at the current time",
 		"addCameraFullscreen": "Change layout here"
@@ -239,6 +239,18 @@
 		"joinToPrevious": "Join to the scene before it",
 		"startHere": "Start a new scene here",
 		"startHereHint": "Divides the scene at the playhead. Nothing is cut out.",
-		"cannotStartHere": "Move the playhead to the middle of a scene first."
+		"cannotStartHere": "Move the playhead to the middle of a scene first.",
+		"dragPieceHint": "Hold Option (Alt) to move only this piece"
+	},
+	"cut": {
+		"title": "Cut out a section",
+		"from": "From",
+		"to": "To",
+		"usePlayhead": "Use playhead",
+		"hint": "Or hold Shift and drag across the ruler. The video after it moves up to close the gap.",
+		"cancel": "Cancel",
+		"confirm": "Cut {{duration}}",
+		"endBeforeStart": "End must be after start",
+		"nothing": "Nothing there can be cut."
 	}
 }
