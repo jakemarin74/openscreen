@@ -10,6 +10,7 @@ import {
 	computeAudioRowCount,
 } from "@/lib/ai-edition/document/audioTracks";
 import type { BrandCardKind } from "@/lib/ai-edition/document/brandCards";
+import { clipsSharingCrop } from "@/lib/ai-edition/document/contentCrop";
 import { applyFaceTake, faceTakeWindow } from "@/lib/ai-edition/document/faceTake";
 import { rippleDeleteRawSpan } from "@/lib/ai-edition/document/rippleCut";
 import type { TakeTarget } from "@/lib/ai-edition/document/takeTarget";
@@ -2082,7 +2083,10 @@ export function NewEditorShell() {
 						: null
 				}
 				videoSources={videoSources}
-				onApply={(sStart, sEnd, cropRegion, rotation) => {
+				matchingClipCount={
+					document && editClipTarget ? clipsSharingCrop(document, editClipTarget.id).length : 1
+				}
+				onApply={(sStart, sEnd, cropRegion, rotation, cropMatching) => {
 					if (!editClipTarget) return;
 					const clipId = editClipTarget.id;
 					// One user action, one document, one save. This used to be two calls —
@@ -2092,7 +2096,7 @@ export function NewEditorShell() {
 					// shared write queue for the same reason every other timeline edit does:
 					// so it can't clobber, or be clobbered by, a save already in flight.
 					void enqueueTimelineWrite(() =>
-						tl.applyClipEdit(clipId, sStart, sEnd, cropRegion, rotation),
+						tl.applyClipEdit(clipId, sStart, sEnd, cropRegion, rotation, cropMatching),
 					);
 					setEditClipTarget(null);
 				}}

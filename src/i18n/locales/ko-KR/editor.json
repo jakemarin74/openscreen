@@ -426,6 +426,7 @@
 		"deleteFailed": "녹화를 삭제할 수 없습니다"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "클립 편집",
 		"adjustStart": "클립 시작 지점 조정",
 		"adjustEnd": "클립 종료 지점 조정",

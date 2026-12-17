@@ -426,6 +426,7 @@
 		"deleteFailed": "Couldn't delete the recordings"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "Edit clip",
 		"adjustStart": "Adjust clip start",
 		"adjustEnd": "Adjust clip end",

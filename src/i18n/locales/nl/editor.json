@@ -426,6 +426,7 @@
 		"deleteFailed": "Kon de opnames niet verwijderen"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "Clip bewerken",
 		"adjustStart": "Begin van de clip aanpassen",
 		"adjustEnd": "Einde van de clip aanpassen",

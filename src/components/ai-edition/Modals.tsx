@@ -828,13 +828,17 @@ interface EditClipModalProps extends BaseModalProps {
 	/** `cropRegion` is `undefined` when the crop section wasn't touched (Reset
 	 * back to the clip's stored value) — the caller can skip the write in that
 	 * case — and `null` when the user explicitly reset it to "no crop". `rotation` is
-	 * `undefined` when it was left as stored. */
+	 * `undefined` when it was left as stored. `cropMatching`: the crop is for every clip
+	 * `matchingClipCount` counts. */
 	onApply: (
 		sourceStartSec: number,
 		sourceEndSec: number,
 		cropRegion?: CropRegion | null,
 		rotation?: ClipRotation,
+		cropMatching?: boolean,
 	) => void;
+	/** How many clips have the same picture size and crop as this one, itself included. */
+	matchingClipCount?: number;
 }
 
 // Mirrors Axcut's ClipEditDialog: an embedded preview of just this clip plus
@@ -851,6 +855,7 @@ export function EditClipModal({
 	assetMeta,
 	videoSources,
 	onApply,
+	matchingClipCount = 1,
 }: EditClipModalProps) {
 	const t = useScopedT("editor");
 	const tc = useScopedT("common");
@@ -868,6 +873,7 @@ export function EditClipModal({
 	const [cropHPct, setCropHPct] = useState(100);
 	const [cropRatio, setCropRatio] = useState("free");
 	const [cropTouched, setCropTouched] = useState(false);
+	const [cropMatching, setCropMatching] = useState(true);
 	// The crop draft is kept as the dialog shows it: on the turned picture when this is 180.
 	const [draftRotation, setDraftRotation] = useState<ClipRotation>(0);
 	// Source video's real pixel aspect ratio (width/height) — needed to convert
@@ -898,6 +904,7 @@ export function EditClipModal({
 		setCropWPct(pct.w);
 		setCropHPct(pct.h);
 		setCropTouched(false);
+		setCropMatching(true);
 	}, [open, clip]);
 
 	// The picture follows the playhead: every seek of the preview is this one, including the
@@ -1187,6 +1194,7 @@ export function EditClipModal({
 			draftEnd,
 			cropTouched ? (isIdentity ? null : nextCrop) : undefined,
 			draftRotation !== clipRotation(clip) ? draftRotation : undefined,
+			...(cropTouched && cropMatching && matchingClipCount > 1 ? [true] : []),
 		);
 		onClose();
 	};
@@ -1460,6 +1468,27 @@ export function EditClipModal({
 						);
 					})}
 				</div>
+				{matchingClipCount > 1 ? (
+					<label
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginTop: 10,
+							font: "500 12.5px/1.4 var(--font-body)",
+							color: "var(--fg-2)",
+							cursor: "pointer",
+						}}
+					>
+						<input
+							type="checkbox"
+							checked={cropMatching}
+							onChange={(e) => setCropMatching(e.target.checked)}
+							style={{ accentColor: "var(--accent)" }}
+						/>
+						{t("editClipDialog.cropMatching", { count: matchingClipCount })}
+					</label>
+				) : null}
 			</div>
 		</ModalShell>
 	);

@@ -24,6 +24,7 @@ import {
 	trackGroupId,
 } from "../document/audioTracks";
 import { brandCardClipIds } from "../document/brandCardIds";
+import { clipsSharingCrop, recropClips } from "../document/contentCrop";
 import { createId } from "../document/ids";
 import {
 	addLayoutChange as addLayoutChangeInDocument,
@@ -1507,11 +1508,17 @@ export function useTimeline() {
 			sourceEndSec: number,
 			cropRegion?: AxcutClipCropRegion | null,
 			rotation?: ClipRotation,
+			/** Crop every clip that shares this one's framing too (`clipsSharingCrop`). */
+			cropMatching = false,
 		) => {
 			const doc = useProjectStore.getState().document;
 			if (!doc) return;
 			const turned = rotation === undefined ? doc : setClipRotation(doc, clipId, rotation);
-			const next = setClipSourceRange(turned, clipId, sourceStartSec, sourceEndSec, cropRegion);
+			const framed =
+				cropMatching && cropRegion !== undefined
+					? recropClips(turned, new Set(clipsSharingCrop(doc, clipId)), cropRegion)
+					: turned;
+			const next = setClipSourceRange(framed, clipId, sourceStartSec, sourceEndSec, cropRegion);
 			await saveDocument(next, { history: true });
 		},
 		[saveDocument],

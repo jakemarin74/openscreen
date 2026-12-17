@@ -426,6 +426,7 @@
 		"deleteFailed": "Không thể xóa bản ghi"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "Chỉnh sửa clip",
 		"adjustStart": "Điều chỉnh điểm bắt đầu clip",
 		"adjustEnd": "Điều chỉnh điểm kết thúc clip",

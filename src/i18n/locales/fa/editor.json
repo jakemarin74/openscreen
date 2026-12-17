@@ -426,6 +426,7 @@
 		"deleteFailed": "حذف ضبط‌ها ممکن نشد"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "ویرایش کلیپ",
 		"adjustStart": "تنظیم ابتدای کلیپ",
 		"adjustEnd": "تنظیم انتهای کلیپ",

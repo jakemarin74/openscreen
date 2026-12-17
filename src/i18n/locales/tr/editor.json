@@ -426,6 +426,7 @@
 		"deleteFailed": "Kayıtlar silinemedi"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "Klibi düzenle",
 		"adjustStart": "Klip başlangıcını ayarla",
 		"adjustEnd": "Klip bitişini ayarla",

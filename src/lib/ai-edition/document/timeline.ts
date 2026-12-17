@@ -40,6 +40,7 @@ import {
 	removeAudioTrack,
 	separateAudioLanes,
 } from "./audioTracks";
+import { recropClips } from "./contentCrop";
 import { createId } from "./ids";
 import { layoutAt, layoutRuns, materializeLayouts, removeLayoutChange } from "./layout";
 
@@ -1173,7 +1174,8 @@ export function insertAssetClip(
 /**
  * The single mutator for a clip's crop alone (the agent's crop-only `setClipRange`); with a range,
  * `setClipSourceRange` takes the crop in the same pass.
- * `null` clears it back to the full frame rather than storing the identity region. Through
+ * `null` clears it back to the full frame rather than storing the identity region. The clip's
+ * zooms and blurs stay on the content they were on (`recropClips`). Through
  * `withClipsChanged`, since crop is the one property that keeps two meeting clips apart. An
  * unknown `clipId` is a no-op. Pure.
  */
@@ -1182,12 +1184,8 @@ export function setClipCrop(
 	clipId: string,
 	cropRegion: AxcutClipCropRegion | null,
 ): AxcutDocument {
-	return withClipsChanged(
-		document,
-		document.timeline.clips.map((c) =>
-			c.id === clipId ? { ...c, cropRegion: cropRegion ?? undefined } : c,
-		),
-	);
+	const recropped = recropClips(document, new Set([clipId]), cropRegion);
+	return withClipsChanged(recropped, recropped.timeline.clips);
 }
 
 /**
@@ -1278,7 +1276,9 @@ export function setClipSourceRange(
 	const clamp = (n: number) => (Number.isFinite(n) ? Math.max(0, n) : 0);
 	const lo = Math.min(clamp(sourceStartSec), clamp(sourceEndSec));
 	const hi = Math.max(clamp(sourceStartSec), clamp(sourceEndSec));
-	const arr = document.timeline.clips.map((c) =>
+	const framed =
+		cropRegion === undefined ? document : recropClips(document, new Set([clipId]), cropRegion);
+	const arr = framed.timeline.clips.map((c) =>
 		c.id === clipId
 			? {
 					...c,
@@ -1286,11 +1286,10 @@ export function setClipSourceRange(
 					sourceEndSec: hi,
 					timelineStartSec: 0,
 					timelineEndSec: hi - lo,
-					...(cropRegion === undefined ? {} : { cropRegion: cropRegion ?? undefined }),
 				}
 			: c,
 	);
-	return withClipsChanged(document, arr);
+	return withClipsChanged(framed, arr);
 }
 
 /**

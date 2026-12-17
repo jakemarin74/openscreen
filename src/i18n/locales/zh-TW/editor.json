@@ -426,6 +426,7 @@
 		"deleteFailed": "無法刪除錄製"
 	},
 	"editClipDialog": {
+		"cropMatching": "Crop all {{count}} clips with this picture size the same way",
 		"title": "編輯片段",
 		"adjustStart": "調整片段起點",
 		"adjustEnd": "調整片段終點",
