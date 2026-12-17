@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AxcutAnnotationRegion } from "@/lib/ai-edition/schema";
 import { publishFootageQuad } from "@/native/footageQuadStore";
@@ -134,5 +134,30 @@ describe("AnnotationLayer", () => {
 		expect(boxes[0].style.transform).toBe(`translate(${100 + 150 + 63}px,${100 + 63}px)`);
 		expect(boxes[0].style.width).toBe(`${58 * 3}px`);
 		expect(boxes[0].style.height).toBe(`${58 * 3}px`);
+	});
+
+	it("selects a blur clicked in the picture, unless something under it needs the pointer", () => {
+		const blur = region({ id: "b", type: "blur" });
+		const onSelect = vi.fn();
+		const at = (blursClickable: boolean) => (
+			<AnnotationLayer
+				annotations={[blur]}
+				selectedAnnotationId={null}
+				currentTimeSec={0.5}
+				frameWidth={1000}
+				frameHeight={500}
+				footage={FOOTAGE}
+				blursClickable={blursClickable}
+				onSelectAnnotation={onSelect}
+				onChange={vi.fn()}
+				onCommit={vi.fn()}
+			/>
+		);
+		const view = render(at(true));
+		const target = view.container.querySelector("[data-testid=mask-target] polygon");
+		fireEvent.click(target as Element);
+		expect(onSelect).toHaveBeenCalledWith("b");
+		view.rerender(at(false));
+		expect(view.container.querySelector("[data-testid=mask-target]")).toBeNull();
 	});
 });

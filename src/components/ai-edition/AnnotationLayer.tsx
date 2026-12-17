@@ -27,6 +27,8 @@ interface AnnotationLayerProps {
 	frameHeight: number;
 	/** The footage rect inside the frame, px (`layout.screenRect`). */
 	footage: PxRect;
+	/** Off while something under the blurs needs the pointer, like a zoom's focus point. */
+	blursClickable?: boolean;
 	onSelectAnnotation: (id: string) => void;
 	onChange: (id: string, patch: Partial<AxcutAnnotationRegion>) => void;
 	onCommit: () => void;
@@ -39,6 +41,7 @@ export function AnnotationLayer({
 	frameWidth,
 	frameHeight,
 	footage,
+	blursClickable = true,
 	onSelectAnnotation,
 	onChange,
 	onCommit,
@@ -110,9 +113,10 @@ export function AnnotationLayer({
 	return (
 		<div className="absolute inset-0" style={{ pointerEvents: "none" }}>
 			{visible.filter((a) => belongsInFrame(a.type)).map(overlay)}
-			{/* Only the selected blur has a gimbal: the mask itself is painted by the compositor. */}
+			{/* Only the selected blur has a gimbal, the others are a spot to click: the mask itself is
+			    painted by the compositor. */}
 			{visible
-				.filter((a) => !belongsInFrame(a.type) && a.id === selectedAnnotationId)
+				.filter((a) => !belongsInFrame(a.type) && (blursClickable || a.id === selectedAnnotationId))
 				.map((a) => (
 					<MaskGimbal
 						key={a.id}
@@ -124,6 +128,7 @@ export function AnnotationLayer({
 						onCommit={onCommit}
 						onClick={handleClick}
 						zIndex={a.zIndex}
+						selected={a.id === selectedAnnotationId}
 					/>
 				))}
 		</div>

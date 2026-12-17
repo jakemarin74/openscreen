@@ -27,6 +27,8 @@ interface MaskGimbalProps {
 	onCommit?: () => void;
 	onClick: (id: string) => void;
 	zIndex: number;
+	/** False: only a spot to click, to select the blur. Nothing is drawn until the pointer is on it. */
+	selected?: boolean;
 }
 
 const GREEN = "#34B27B";
@@ -55,6 +57,7 @@ export function MaskGimbal({
 	onCommit,
 	onClick,
 	zIndex,
+	selected = true,
 }: MaskGimbalProps) {
 	const svgRef = useRef<SVGSVGElement>(null);
 	const gesture = useRef<Gesture | null>(null);
@@ -138,6 +141,32 @@ export function MaskGimbal({
 
 	const points = (list: readonly (readonly [number, number])[]) =>
 		list.map(([x, y]) => `${x},${y}`).join(" ");
+
+	if (!selected) {
+		return (
+			<svg
+				className="absolute inset-0"
+				width="100%"
+				height="100%"
+				viewBox={`0 0 ${frameWidth} ${frameHeight}`}
+				preserveAspectRatio="none"
+				style={{ zIndex, pointerEvents: "none", overflow: "visible" }}
+				data-testid="mask-target"
+			>
+				<polygon
+					points={points(outline)}
+					fill="transparent"
+					stroke={GREEN}
+					strokeWidth={2}
+					strokeLinejoin="round"
+					className="opacity-0 hover:opacity-80"
+					style={{ pointerEvents: "all", cursor: "pointer" }}
+					onPointerDown={(event) => event.stopPropagation()}
+					onClick={() => onClick(annotation.id)}
+				/>
+			</svg>
+		);
+	}
 
 	return (
 		<svg

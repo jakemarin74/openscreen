@@ -2317,6 +2317,38 @@ export function V4Timeline({
 		onAnnotationRowCountChange?.(annotationRows.rowCount);
 	}, [annotationRows.rowCount, onAnnotationRowCountChange]);
 
+	// Bring a newly selected annotation's bar into view: its row can be scrolled out of a short
+	// panel, and the timeline zoomed in somewhere else.
+	const selectedAnnotationId = tl.selection?.kind === "annotation" ? tl.selection.id : null;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection changes, not on every edit or scroll
+	useEffect(() => {
+		const tracks = tracksRef.current;
+		const pill = annPills.find(
+			(p) => selectedAnnotationId && p.sourceIds.includes(selectedAnnotationId),
+		);
+		if (!tracks || !pill) return;
+		setNav((prev) => {
+			const [from, to] = [pill.start / total, pill.end / total];
+			if (to > prev.start && from < prev.end) return prev;
+			const width = prev.end - prev.start;
+			const start = Math.max(0, Math.min(1 - width, from - width * 0.1));
+			return { start, end: start + width };
+		});
+		// After the panel has taken the height of a row this annotation may have added.
+		const frame = requestAnimationFrame(() => {
+			const bar = tracks.querySelector(`[data-region-id="${CSS.escape(pill.id)}"]`);
+			if (!bar) return;
+			const box = bar.getBoundingClientRect();
+			const view = tracks.getBoundingClientRect();
+			// Mostly in view already, as when the bar itself was clicked: do not move under the pointer.
+			const middle = box.top + box.height / 2;
+			if (middle < view.top) tracks.scrollTop += box.top - view.top - REGION_ROW_STEP_PX;
+			else if (middle > view.bottom)
+				tracks.scrollTop += box.bottom - view.bottom + REGION_ROW_STEP_PX;
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [selectedAnnotationId]);
+
 	const liveSpan = <T extends { start: number; end: number }>(id: string, p: T): T =>
 		activePillDrag?.id === id ? { ...p, start: activePillDrag.start, end: activePillDrag.end } : p;
 

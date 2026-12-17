@@ -536,6 +536,7 @@ export function PreviewCanvas(props: PreviewCanvasProps) {
 					frameWidth={frameSize.width}
 					frameHeight={frameSize.height}
 					footage={layout.screenRect}
+					blursClickable={!selectedZoomRegion}
 					onSelectAnnotation={props.onSelectAnnotation}
 					onChange={props.onAnnotationChange}
 					onCommit={props.onAnnotationCommit}
