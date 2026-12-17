@@ -26,8 +26,17 @@ describe("region tracks", () => {
 		]);
 		expect(tracks.rowCount).toBe(2);
 		expect(tracks.rowOf.get("high")).toBe(0);
-		expect(tracks.rowOf.get("later")).toBe(0);
 		expect(tracks.rowOf.get("low")).toBe(1);
+		expect(tracks.rowOf.get("later")).toBe(1);
+	});
+
+	it("keeps an annotation that overlaps nothing on the bottom row, however high others stack", () => {
+		const stack = [1, 2, 3, 4].map((layer) => ({ id: `s${layer}`, start: 0, end: 2, layer }));
+		const tracks = packRegionRows([...stack, { id: "blur", start: 50, end: 60, layer: 9 }]);
+		expect(tracks.rowCount).toBe(4);
+		expect(tracks.rowOf.get("blur")).toBe(3);
+		expect(tracks.rowOf.get("s1")).toBe(3);
+		expect(tracks.rowOf.get("s4")).toBe(0);
 	});
 
 	it("packs ten back-to-back annotations with unique saved layers into one row", () => {
@@ -46,11 +55,7 @@ describe("region tracks", () => {
 			{ id: "middle", start: 1, end: 4, layer: 2 },
 			{ id: "bottom", start: 3, end: 5, layer: 1 },
 		]);
-		expect([...tracks.rowOf.entries()]).toEqual([
-			["top", 0],
-			["middle", 1],
-			["bottom", 2],
-		]);
+		expect(Object.fromEntries(tracks.rowOf)).toEqual({ top: 0, middle: 1, bottom: 2 });
 	});
 
 	it("uses saved tie order consistently for drawing and height, independent of start order", () => {

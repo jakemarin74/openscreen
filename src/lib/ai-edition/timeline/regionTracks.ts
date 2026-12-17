@@ -21,21 +21,24 @@ const frontFirst = (a: TrackSpan, b: TrackSpan) =>
 const overlaps = (a: TrackSpan, b: { start: number; end: number }) =>
 	a.start < b.end && a.end > b.start;
 
-/** Put each annotation on the highest free row below every higher annotation it
- * overlaps. Nonoverlapping layers share rows; zoom and resize handles never add rows. */
+/** Stack annotations from the bottom of the lane up, next to the clips: each takes the lowest
+ * free row above every lower annotation it overlaps. Rows are numbered from the top. The panel
+ * cuts off the top first when it is short, so a bar that overlaps nothing always stays in sight.
+ * Nonoverlapping layers share rows; zoom and resize handles never add rows. */
 export function packRegionRows(spans: readonly TrackSpan[]) {
-	const rowOf = new Map<string, number>();
+	const heightOf = new Map<string, number>();
 	const placed: TrackSpan[] = [];
 	let rowCount = 1;
-	for (const span of [...spans].sort(frontFirst)) {
-		let row = 0;
-		for (const higher of placed) {
-			if (overlaps(higher, span)) row = Math.max(row, (rowOf.get(higher.id) ?? 0) + 1);
+	for (const span of [...spans].sort(frontFirst).reverse()) {
+		let height = 0;
+		for (const lower of placed) {
+			if (overlaps(lower, span)) height = Math.max(height, (heightOf.get(lower.id) ?? 0) + 1);
 		}
-		rowOf.set(span.id, row);
-		rowCount = Math.max(rowCount, row + 1);
+		heightOf.set(span.id, height);
+		rowCount = Math.max(rowCount, height + 1);
 		placed.push(span);
 	}
+	const rowOf = new Map([...heightOf].map(([id, height]) => [id, rowCount - 1 - height]));
 	return { rowOf, rowCount };
 }
 
