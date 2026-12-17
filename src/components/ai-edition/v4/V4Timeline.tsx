@@ -116,7 +116,7 @@ import { useScenes } from "../scenes/useScenes";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
 import { CutRangePanel } from "./CutRangePanel";
-import { markOrCut, useCutRange } from "./cutRange";
+import { type CutEdge, draggedCutRange, markOrCut, useCutRange } from "./cutRange";
 import styles from "./EditorShellV4.module.css";
 import { IdleHighlight, IdleSuggestionsButton } from "./IdleSuggestions";
 import { collectJoinSignals } from "./joinSignals";
@@ -1869,6 +1869,72 @@ export function V4Timeline({
 		[tl, total, pxPerSec],
 	);
 
+	// Pull either edge of the stretch marked to be cut. Written to the store on every move, so the
+	// times in the scissors panel follow the pointer. Snaps to the playhead.
+	const startCutEdgeDrag = useCallback(
+		(e: ReactPointerEvent, edge: CutEdge) => {
+			if (e.button !== 0) return;
+			e.preventDefault();
+			e.stopPropagation();
+			// A time still being typed is taken first, so it does not land on top of the drag.
+			if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+			const start = useCutRange.getState().range;
+			const el = canvasRef.current;
+			if (!start || !el) return;
+			// Measured on every move: the timeline can be zoomed or panned during the drag.
+			const secAt = (clientX: number) => {
+				const box = el.getBoundingClientRect();
+				return box.width > 0 ? ((clientX - box.left) / box.width) * total : 0;
+			};
+			const grabbedAt = secAt(e.clientX) - (edge === "start" ? start.startSec : start.endSec);
+			const move = (ev: PointerEvent) => {
+				const current = useCutRange.getState().range;
+				const width = el.getBoundingClientRect().width;
+				if (!current || width <= 0) return;
+				const sec = secAt(ev.clientX) - grabbedAt;
+				const playhead = useProjectStore.getState().currentTimeSec;
+				const near = (Math.abs(sec - playhead) / total) * width < PILL_SNAP_PX;
+				const next = draggedCutRange(current, edge, near ? playhead : sec, total);
+				const snapped = near && (edge === "start" ? next.startSec : next.endSec) === playhead;
+				setSnapPct(snapped ? (playhead / total) * 100 : null);
+				setCutRange(next);
+			};
+			const up = () => {
+				window.removeEventListener("pointermove", move);
+				window.removeEventListener("pointerup", up);
+				window.removeEventListener("pointercancel", up);
+				setSnapPct(null);
+			};
+			window.addEventListener("pointermove", move);
+			window.addEventListener("pointerup", up);
+			window.addEventListener("pointercancel", up);
+		},
+		[total, setCutRange],
+	);
+	// Drawn twice, on the ruler and down through the lanes; either copy can be dragged.
+	const cutHighlight =
+		showLanes && cutRange ? (
+			<div
+				aria-hidden
+				data-testid="cut-range"
+				className={styles.tlCutRange}
+				style={{
+					left: `${pctAt(cutRange.startSec)}%`,
+					width: `${Math.max(0, pctOf(cutRange.endSec - cutRange.startSec))}%`,
+				}}
+			>
+				{(["start", "end"] as const).map((edge) => (
+					<div
+						key={edge}
+						data-testid={`cut-handle-${edge}`}
+						data-edge={edge}
+						className={styles.tlCutHandle}
+						onPointerDown={(e) => startCutEdgeDrag(e, edge)}
+					/>
+				))}
+			</div>
+		) : null;
+
 	// `shortcut` is the user's live binding, shown as the tooltip's chip. The strings carry no key:
 	// these actions can be remapped, and a key written into a translation would then lie.
 	const tools: Array<{ id: ToolId; label: string; shortcut: string; icon: React.ReactNode }> = [
@@ -2810,17 +2876,7 @@ export function V4Timeline({
 				<div className={styles.tlRulerRow} onPointerDown={startScrub}>
 					<div className={styles.tlCanvas} style={canvasStyle}>
 						<div className={styles.tlRuler}>
-							{showLanes && cutRange ? (
-								<div
-									aria-hidden
-									data-testid="cut-range"
-									className={styles.tlCutRange}
-									style={{
-										left: `${pctAt(cutRange.startSec)}%`,
-										width: `${Math.max(0, pctOf(cutRange.endSec - cutRange.startSec))}%`,
-									}}
-								/>
-							) : null}
+							{cutHighlight}
 							{rulerTicks.ticks.map((tick) => (
 								<div
 									key={tick.sec}
@@ -2838,17 +2894,7 @@ export function V4Timeline({
 
 				<div ref={tracksRef} className={styles.tlTracks} onPointerDown={startScrub}>
 					<div ref={canvasRef} className={styles.tlCanvas} style={canvasStyle}>
-						{showLanes && cutRange ? (
-							<div
-								aria-hidden
-								data-testid="cut-range"
-								className={styles.tlCutRange}
-								style={{
-									left: `${pctAt(cutRange.startSec)}%`,
-									width: `${Math.max(0, pctOf(cutRange.endSec - cutRange.startSec))}%`,
-								}}
-							/>
-						) : null}
+						{cutHighlight}
 						{snapPct !== null ? (
 							<div aria-hidden className={styles.tlSnapGuide} style={{ left: `${snapPct}%` }} />
 						) : null}

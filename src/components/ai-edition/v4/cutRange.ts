@@ -14,6 +14,23 @@ export const useCutRange = create<{
 	setRange: (range: CutRange | null) => void;
 }>((set) => ({ range: null, setRange: (range) => set({ range }) }));
 
+export type CutEdge = "start" | "end";
+
+/** The shortest stretch a handle can be dragged to: the tenth of a second the panel shows. */
+const MIN_CUT_SEC = 0.1;
+
+/** The marked stretch with one edge dragged to `sec`; the other edge stays where it is. */
+export function draggedCutRange(
+	range: CutRange,
+	edge: CutEdge,
+	sec: number,
+	totalSec: number,
+): CutRange {
+	return edge === "start"
+		? { ...range, startSec: Math.max(0, Math.min(sec, range.endSec - MIN_CUT_SEC)) }
+		: { ...range, endSec: Math.min(totalSec, Math.max(sec, range.startSec + MIN_CUT_SEC)) };
+}
+
 /** The scissors: mark a stretch from the playhead on, or cut the one already marked. */
 export async function markOrCut(input: {
 	playheadSec: number;

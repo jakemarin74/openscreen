@@ -2481,6 +2481,50 @@
 	background: color-mix(in oklab, var(--danger) 22%, transparent);
 	pointer-events: none;
 }
+/* Its two edges. The grab area reaches outside the stretch, and takes at most half of it inside,
+   so both edges of a very short one can still be reached. */
+.tlCutHandle {
+	--reach: 9px;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: calc(var(--reach) + min(7px, 50%));
+	cursor: ew-resize;
+	pointer-events: auto;
+	touch-action: none;
+}
+.tlCutHandle[data-edge="start"] {
+	left: calc(-1 * var(--reach));
+}
+.tlCutHandle[data-edge="end"] {
+	right: calc(-1 * var(--reach));
+}
+/* The visible grip, centered on the edge line. */
+.tlCutHandle::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	width: 8px;
+	height: min(36px, 80%);
+	box-sizing: border-box;
+	border: 1.5px solid #fff;
+	border-radius: 4px;
+	background: var(--danger);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+	transform: translate(-50%, -50%);
+	/* Wider than its own half of a short stretch: it must not cover the other edge's grab area. */
+	pointer-events: none;
+}
+.tlCutHandle[data-edge="start"]::after {
+	left: var(--reach);
+}
+.tlCutHandle[data-edge="end"]::after {
+	left: calc(100% - var(--reach));
+}
+.tlCutHandle:hover::after,
+.tlCutHandle:active::after {
+	width: 10px;
+}
 .cutPlayheadBtn,
 .cutConfirmBtn {
 	height: 30px;

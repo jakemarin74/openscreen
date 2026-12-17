@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { parseTimecode } from "@/lib/ai-edition/timeline/format";
-import { markOrCut, useCutRange } from "./cutRange";
+import { draggedCutRange, markOrCut, useCutRange } from "./cutRange";
 
 beforeEach(() => useCutRange.getState().setRange(null));
 
@@ -44,4 +44,14 @@ it("reads a typed time", () => {
 		135, 151.5, 135, 3723, 5.5,
 	]);
 	expect(["", "abc", "1:2:3:4", "-5"].map(parseTimecode)).toEqual([null, null, null, null]);
+});
+
+it("drags one edge, never past the other or off the timeline", () => {
+	const range = { startSec: 10, endSec: 20 };
+	expect(draggedCutRange(range, "start", 12.5, 100)).toEqual({ startSec: 12.5, endSec: 20 });
+	expect(draggedCutRange(range, "end", 31.5, 100)).toEqual({ startSec: 10, endSec: 31.5 });
+	expect(draggedCutRange(range, "start", 50, 100).startSec).toBeCloseTo(19.9);
+	expect(draggedCutRange(range, "end", 5, 100).endSec).toBeCloseTo(10.1);
+	expect(draggedCutRange(range, "start", -3, 100).startSec).toBe(0);
+	expect(draggedCutRange(range, "end", 130, 100).endSec).toBe(100);
 });

@@ -247,7 +247,7 @@
 		"from": "From",
 		"to": "To",
 		"usePlayhead": "Use playhead",
-		"hint": "Or hold Shift and drag across the ruler. The video after it moves up to close the gap.",
+		"hint": "Drag the red handles, or hold Shift and drag across the ruler. The video after it moves up to close the gap.",
 		"cancel": "Cancel",
 		"confirm": "Cut {{duration}}",
 		"endBeforeStart": "End must be after start",
